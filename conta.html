@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; connect-src https://trfzpkbrxgeoiqbzvlpr.supabase.co wss://trfzpkbrxgeoiqbzvlpr.supabase.co; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>Minha conta — Brincadeiras de Rua (TESTES)</title>
+<style>
+  :root { --ceu:#7ec8f0; --ceu2:#cfeeff; --laranja:#ff8a1f; --escuro:#1d2b3a; --vermelho:#c62828; --verde:#2e7d32; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; min-height:100%; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--escuro);
+         background: linear-gradient(180deg, var(--ceu) 0%, var(--ceu2) 70%, #fff7e8 100%); min-height:100vh; }
+  .faixa { position:sticky; top:0; z-index:5; background:var(--vermelho); color:#fff; text-align:center;
+           font-weight:800; letter-spacing:.06em; font-size:13px; padding:6px 10px; }
+  main { max-width:440px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:26px; margin:10px 0 4px; letter-spacing:.02em; }
+  .sub { margin:0 0 18px; opacity:.8; }
+  section { background:#fff; border-radius:18px; padding:20px 18px; box-shadow:0 6px 20px rgba(0,0,0,.12); }
+  h2 { font-size:20px; margin:0 0 10px; }
+  p { line-height:1.45; }
+  label { display:block; font-weight:700; margin:12px 0 6px; }
+  .lado { display:flex; gap:10px; } .lado > div { flex:1; }
+  select, input[type=email] { width:100%; font-size:17px; padding:12px; border:2px solid #c9d6e2; border-radius:12px; background:#fff; color:inherit; }
+  select:focus, input:focus { outline:none; border-color:var(--laranja); }
+  button { font:inherit; font-weight:800; font-size:18px; border:0; border-radius:14px; padding:14px 16px; width:100%;
+           margin-top:16px; cursor:pointer; background:var(--laranja); color:#fff; box-shadow:0 4px 0 #c7600b; }
+  button:active { transform:translateY(2px); box-shadow:0 2px 0 #c7600b; }
+  button[disabled] { opacity:.6; cursor:wait; }
+  button.leve { background:#e9eef3; color:var(--escuro); box-shadow:0 3px 0 #c2ccd6; font-size:16px; }
+  .erro { background:#fdecea; color:var(--vermelho); border-radius:10px; padding:10px 12px; margin-top:12px; font-weight:600; }
+  .nota { font-size:14px; opacity:.75; }
+  dl { display:grid; grid-template-columns:auto 1fr; gap:8px 12px; margin:6px 0 12px; }
+  dt { font-weight:700; } dd { margin:0; word-break:break-word; }
+  ul { margin:6px 0 0; padding-left:20px; } li { margin:3px 0; }
+  .saldo { font-size:22px; font-weight:800; color:var(--verde); }
+  .compras { background:#fff4e5; border-radius:10px; padding:10px 12px; font-weight:600; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="faixa">AMBIENTE DE TESTES — dados podem ser apagados</div>
+<main>
+  <h1>BRINCADEIRAS DE RUA</h1>
+  <p class="sub">Minha conta</p>
+
+  <section id="telaCarregando"><p>Carregando…</p></section>
+
+  <section id="telaIdade" hidden>
+    <h2>Quando você nasceu?</h2>
+    <p class="nota">Pedimos só o mês e o ano. A conta é para quem tem 12 anos ou mais.</p>
+    <form id="formIdade" novalidate>
+      <div class="lado">
+        <div><label for="mes">Mês</label><select id="mes" required><option value="">—</option></select></div>
+        <div><label for="ano">Ano</label><select id="ano" required><option value="">—</option></select></div>
+      </div>
+      <p id="erroIdade" class="erro" role="alert" hidden></p>
+      <button type="submit">CONTINUAR</button>
+    </form>
+  </section>
+
+  <section id="telaEmail" hidden>
+    <h2>Seu e-mail</h2>
+    <p class="nota">Vamos mandar um link de acesso. Não precisa de senha.</p>
+    <form id="formEmail" novalidate>
+      <label for="email">E-mail</label>
+      <input id="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" required>
+      <p id="erroEmail" class="erro" role="alert" hidden></p>
+      <button id="enviarLink" type="submit">MANDAR LINK</button>
+      <button id="voltarIdade" type="button" class="leve">Voltar</button>
+    </form>
+  </section>
+
+  <section id="telaEnviado" hidden>
+    <h2>Confira seu e-mail</h2>
+    <p>Mandamos um link de acesso para <strong id="emailEnviado"></strong>.</p>
+    <p class="nota">Abra o e-mail e toque no link. Se não aparecer, olhe a caixa de spam. O link vale por pouco tempo e só pode ser usado uma vez.</p>
+  </section>
+
+  <section id="telaConfirmaNasc" hidden>
+    <h2>Confirme seu nascimento</h2>
+    <p class="nota"><strong>Atenção:</strong> depois de confirmado, o mês e o ano não podem ser alterados por você.</p>
+    <form id="formConfirma" novalidate>
+      <div class="lado">
+        <div><label for="confMes">Mês</label><select id="confMes" required><option value="">—</option></select></div>
+        <div><label for="confAno">Ano</label><select id="confAno" required><option value="">—</option></select></div>
+      </div>
+      <p id="erroConfirma" class="erro" role="alert" hidden></p>
+      <button id="confirmarNasc" type="submit">CONFIRMAR</button>
+    </form>
+  </section>
+
+  <section id="telaConta" hidden>
+    <h2>Olá, <span id="contaApelido"></span>!</h2>
+    <dl>
+      <dt>E-mail</dt><dd id="contaEmail"></dd>
+      <dt>Personagem</dt><dd id="contaPersonagem"></dd>
+      <dt>Nascimento</dt><dd id="contaNascimento"></dd>
+      <dt>Moedas</dt><dd><span id="contaSaldo" class="saldo">0</span> (Pipa no Alto)</dd>
+    </dl>
+    <p><strong>Meus itens (<span id="contaQtdItens">0</span>)</strong></p>
+    <ul id="contaItens"></ul>
+    <p><strong>Compras</strong></p>
+    <p id="contaCompras" class="compras"></p>
+    <p class="nota">Taco e Bola de Gude são gratuitos e não têm loja.</p>
+    <button id="sair" type="button" class="leve">Sair</button>
+  </section>
+
+  <section id="telaErro" hidden>
+    <h2>Ops!</h2>
+    <p id="erroGeral" class="erro" role="alert"></p>
+    <button id="tentarDeNovo" type="button">TENTAR DE NOVO</button>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"
+        integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV"
+        crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="conta.js"></script>
+</body>
+</html>
