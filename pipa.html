@@ -387,7 +387,7 @@ const rocinha=new T.Group();rocinha.visible=false;scene.add(rocinha);const ROC_N
  for(let i=0;i<4;i++){const b=sh(new T.Mesh(boxUV(new T.BoxGeometry(.6,.4,.3),.6,.4,.3,1),mBr));b.position.set(2.6,9.42+i*.0,-2.6+i*.32);b.rotation.y=RR(-.2,.2);rocinha.add(b);}
  // vizinhos (morro descendo pra frente)
  const used=[[0,0,5.5]];const free=(x,z,r)=>used.every(([a,b,c])=>Math.hypot(x-a,z-b)>c+r);
- const npcRoofs=[[-11,-7,8.2],[12,-5,7.6],[-3,-17,5.4]];
+ const npcRoofs=[[-11,-7,8.2],[12,-5,7.6],[-3,-17,5.4],[10,12,10.4],[-13,10,9.9]];   // os 2 últimos ficam ATRÁS do jogador (morro acima)
  for(const[x,z,t]of npcRoofs){bld(x,z,7,7,t,-30,{roof:'laje',noTank:true});used.push([x,z,4.6]);ROC_NPC.push([x,t+.22,z]);}
  for(let i=0;i<260&&used.length<95;i++){const a=RR(0,6.283),r=RR(7,55),x=Math.cos(a)*r,z=Math.sin(a)*r,w=RR(4,8),d=RR(4,8);if(!free(x,z,Math.max(w,d)*.55))continue;
    const ground=z*.32-2;let top=ground+RR(2.8,3.2)*Math.floor(RR(1,4.5))+(z>0?RR(0,2.5):0);if(r<18)top=Math.min(top,RR(6.5,8.7));else if(r<32)top=Math.min(top,RR(8,11.5));bld(x,z,w,d,top,ground-25,{brick:rr()<.5});used.push([x,z,Math.max(w,d)*.55]);}
@@ -526,6 +526,7 @@ function disposeKite(k){scene.remove(k.mesh);k.mesh.material.map.dispose();k.mes
 const kScale=k=>k.S.base*(1+k.r*.008);
 function kDir(th,ph){return V3(Math.sin(th)*Math.cos(ph),Math.sin(ph),-Math.cos(th)*Math.cos(ph))}
 const WIND=V3(0,0,-1);
+const PULLV=30,PULLA=40;   // PUXAR: velocidade de avanço máx. (m/s) e aceleração máx. (m/s²), em metros — não cresce com o tamanho da linha
 // ===== VENTO: a direção e a força mudam devagar; de vez em quando vem uma rajada =====
 // (como nas referências da NASA: a rajada aumenta sustentação e arrasto, a pipa sobe e a linha estica)
 const VENTO={t:Math.random()*500,yaw:0,s:1,g:0,gl:1,turb:.5,ev:null,next:3+Math.random()*5};
@@ -554,13 +555,13 @@ function flyKite(k,dt,c){
     k.dth=-Math.sin(k.psi)*sp/cp;k.dph=Math.cos(k.psi)*sp;
     if(c.pull)k.dr+=(-24*pr-k.dr)*Math.min(1,dt*4);else if(taut)k.dr+=(.8-k.dr)*Math.min(1,dt*3);else k.dr+=(CB.rate-k.dr)*Math.min(1,dt*4);
     if(!taut){k.dph+=((CB.rest-k.ph)*.25);}}
-  else if(c.pull){const rs=Math.min(1,dt*S.resp);k.dr+=(-24*pr-k.dr)*Math.min(1,dt*4);{const cp=Math.max(.35,Math.cos(k.ph)),T3=.75*S.gain*TL.spd*pr;k.dth+=((c.vth||0)*S.gain*TL.spd-Math.sin(k.psi)*T3/cp-k.dth)*rs;k.dph+=((c.vph||0)*S.gain*TL.spd+Math.cos(k.psi)*T3-k.dph)*rs;}}
+  else if(c.pull){const rs=Math.min(1,dt*S.resp);k.spd=(k.spd||0)*Math.exp(-dt*4);k.dr+=(-24*pr-k.dr)*Math.min(1,dt*3.2);{const cp=Math.max(.35,Math.cos(k.ph)),T3=Math.min(.75*S.gain*TL.spd,PULLV/(.68*Math.max(8,k.r)))*pr;k.dth+=((c.vth||0)*S.gain*TL.spd-Math.sin(k.psi)*T3/cp-k.dth)*rs;k.dph+=((c.vph||0)*S.gain*TL.spd+Math.cos(k.psi)*T3-k.dph)*rs;}}
   else if(c.held&&c.mom){}
   else if(c.held){const rs=Math.min(1,dt*S.resp);k.dth+=(c.vth*S.gain*TL.spd-k.dth)*rs;k.dph+=(c.vph*S.gain*TL.spd-k.dph)*rs;k.dr+=((c.reel||0)-k.dr)*Math.min(1,dt*6);}
   else{const gr=(k===P.kite&&P.give?CB.rate*3.2:CB.rate)*climb*(.8+.3*V.s);k.dr+=(gr-k.dr)*Math.min(1,dt*(k===P.kite&&P.give?4:2.5));k.dth+=((c.mom?wrapA(V.yaw-k.th)*.06:wrapA(V.yaw-k.th)*.35)-k.dth)*Math.min(1,dt*1.5);k.dph+=((rest-k.ph)*.5*climb-k.dph)*Math.min(1,dt*1.5);}
   if(c.held&&c.mom&&!c.pull){k.spd=(k.spd||0)*Math.exp(-dt*4);const cp=Math.max(.35,Math.cos(k.ph));k.dth=-Math.sin(k.psi)*k.spd/cp;k.dph=Math.cos(k.psi)*k.spd-(Math.max(0,k.ph-.95)*.8);k.dr+=(1.6-k.dr)*Math.min(1,dt*2);}
   // inércia: a velocidade real persegue a comandada com aceleração limitada (acelera e freia aos poucos)
-  {const rsp=c.pull?5.5:c.held?6.5:3.2,am=c.held||c.pull?5:2.5;k.vth=k.vth||0;k.vph=k.vph||0;
+  {const rsp=c.pull?5.5:c.held?6.5:3.2,am=c.pull?Math.min(5,PULLA/(.68*Math.max(8,k.r))):c.held?5:2.5;k.vth=k.vth||0;k.vph=k.vph||0;
    if(bic){// BICAR: a pipa anda para onde o bico aponta, já; só a força cresce/diminui suave (sem tranco)
      const cp=Math.max(.35,Math.cos(k.ph)),tg=hyp(k.dth*cp,k.dph);if(k._vs==null)k._vs=hyp(k.vth*cp,k.vph);
      k._vs+=clamp((tg-k._vs)*14,-16,16)*dt;if(tg>1e-4){const f=k._vs/tg;k.vth=k.dth*f;k.vph=k.dph*f;}else{k.vth*=Math.exp(-dt*6);k.vph*=Math.exp(-dt*6);}}
@@ -594,8 +595,9 @@ function placeKite(k,anchor,dt){
   if(k===P.kite&&dt>0){if(k._pp){const w=k.pos.distanceTo(k._pp)/dt/Math.max(15,k.r);k._av=(k._av||0)+(w-(k._av||0))*Math.min(1,dt*10);}k._pp=k.pos.clone();}
   orientKite(k,anchor);updTail(k,dt);
   // linha: reta junto da pipa (puxada pelo vento), barriga só perto da mão; ondinha some perto da pipa
-  const pts=[];const len=anchor.distanceTo(k.pos),sag=len*(.004+.034*k.slack*k.slack)*(1.2-.3*Math.min(1.5,VENTO.s)),lag=-clamp((k.vth||0)*.025,-.05,.05)*len;
-  const sd=V3(-(k.pos.z-anchor.z),0,k.pos.x-anchor.x).normalize();const wav=len*.0024*(.35+k.slack)*(.6+.6*VENTO.turb),tt=performance.now()/1000;
+  k.lagS=(k.lagS||0)+(-clamp((k.vth||0)*.012,-.02,.02)-(k.lagS||0))*Math.min(1,dt*3);
+  const pts=[];const len=anchor.distanceTo(k.pos),sag=len*(.0015+.016*k.slack*k.slack)*(1.15-.3*Math.min(1.5,VENTO.s)),lag=k.lagS*len;
+  const sd=V3(-(k.pos.z-anchor.z),0,k.pos.x-anchor.x).normalize();const wav=len*.0011*(.2+k.slack)*(.6+.6*VENTO.turb),tt=performance.now()/1000;
   for(let i=0;i<24;i++){const t=i/23,it=1-t,env=4*t*it*(1-.35*t),we=Math.sin(t*PI)*(1-.4*t),w=Math.sin(t*PI*1.6-tt*1.3+k.flut)*wav*we+lag*env;
     pts.push(V3(anchor.x+(k.pos.x-anchor.x)*t+sd.x*w,anchor.y+(k.pos.y-anchor.y)*t-sag*env+Math.cos(t*PI*2.4-tt*1.7)*wav*.3*we,anchor.z+(k.pos.z-anchor.z)*t+sd.z*w));}
   k.pts=pts;const wm=k.cF>0?2.4:1;k.lineR.update(pts,(i,p,d)=>Math.max(.0006,d*.0007*wm*Math.max(.55,Math.min(1,150/d))));lineFlash(k);
@@ -883,7 +885,7 @@ function npcSpawnKite(n,inAir){
   const sizes=['g','m','m','p'],tails=['g','m','m','p'];
   n.kite=makeKite({line:n.line,size:sizes[(Math.random()*4)|0],tail:tails[(Math.random()*4)|0],cab:Math.random()<.65?'meio':'ponta'});
   n.kite.maxR=520;n.kite.owner=n;
-  if(inAir){n.kite.r=rnd(60,150);n.kite.th=-.9+(n.idx||0)*.9+rnd(-.1,.1);n.kite.ph=rnd(.35,.8);n.kite.age=5;}else{n.kite.r=3;n.kite.ph=rnd(.38,.58);n.kite.th=rnd(-.5,.5);n.kite.psi=rnd(-.35,.35);n.kite.dph=rnd(.9,1.4);n.kite.vth=rnd(-.3,.3);}
+  if(inAir){n.kite.r=rnd(60,150);n.kite.th=[-.9,0,.9,-.45,.45][(n.idx||0)%5]+rnd(-.1,.1);n.kite.ph=rnd(.35,.8);n.kite.age=5;}else{n.kite.r=3;n.kite.ph=rnd(.38,.58);n.kite.th=rnd(-.5,.5);n.kite.psi=rnd(-.35,.35);n.kite.dph=rnd(.9,1.4);n.kite.vth=rnd(-.3,.3);}
   n.ai={mode:inAir?'steer':'dar',t:inAir?rnd(.5,2):rnd(2.5,4),tth:0,tph:.7};
 }
 // moleques que correm atrás da pipa voada
@@ -908,9 +910,10 @@ function setupNPCs(){
   for(const n of npcs){if(n.remote)continue;scene.remove(n.body.g);if(n.kite)disposeKite(n.kite);n.tag.remove();}npcs=npcs.filter(n=>n.remote);if(NET.on)return;
   const pl=PLACES[CFG.place],pp=V3(...pl.pos);
   const near=CFG.place==='rocinha'?ROC_NPC:CFG.place==='laje'?[[-30,0,-2],[-12,0,-24],[10,0,-10]]:CFG.place==='barra'?[[-26,0,14],[30,0,-22],[-30,0,-14]]
-    :[[pp.x-14,0,pp.z-2],[pp.x+22,0,pp.z-8],[pp.x-4,0,pp.z-30]];
+    :[[pp.x-14,0,pp.z-2],[pp.x+22,0,pp.z-8],[pp.x-4,0,pp.z-30],[pp.x+10,0,Math.min(pp.z+20,pl.bounds[3]-2)],[pp.x-20,0,Math.min(pp.z+14,pl.bounds[3]-4)]];
   near.forEach((s,i)=>{let p=V3(...s);
     const n={idx:i,pos:p,yaw:Math.PI*0,body:makePerson(['#e53935','#1e88e5','#fdd835','#43a047','#111111','#ffffff','#ff7043','#8e24aa','#00897b'][i%9],SKINS[i%SKINS.length]),line:LINES[i%LINES.length],wait:0,lvl:.25+Math.random()*.3,jerk:0,name:['Juninho','Biel','Lelê','Tico','Dudu','Paulinho','Kauã','Nego','Vitinho'][i]};
+    n.behind=p.z>pp.z+5;n.style=n.behind?'costas':['perseguidor','surpresa','rasante','alto'][(i+((Math.random()*4)|0))%4];
     n.body.g.position.copy(p);n.tag=document.createElement('div');n.tag.className='tag';n.tag.textContent=n.name;document.body.appendChild(n.tag);npcSpawnKite(n,true);npcs.push(n);});
   // uma pessoa na laje se o jogador não estiver lá
 }
@@ -998,15 +1001,17 @@ function segDist(p1,q1,p2,q2,out){const d1=tmpA.subVectors(q1,p1),d2=tmpB.subVec
   const c1=new T.Vector3().copy(p1).addScaledVector(d1,s),c2=new T.Vector3().copy(p2).addScaledVector(d2,t);out.copy(c1).add(c2).multiplyScalar(.5);return c1.distanceTo(c2);}
 function scr(k){if(k.spF===frameN)return k.sp;k.spF=frameN;k.spPrev=k.sp;k.sp=k.pts.map(p=>{const v=p.clone().project(camera);v.x*=camera.aspect;return v;});return k.sp}
 function segX(p,q,r,t){const d=(q.x-p.x)*(t.y-r.y)-(q.y-p.y)*(t.x-r.x);if(Math.abs(d)<1e-12)return null;const u=((r.x-p.x)*(t.y-r.y)-(r.y-p.y)*(t.x-r.x))/d,v=((r.x-p.x)*(q.y-p.y)-(r.y-p.y)*(q.x-p.x))/d;return(u>=0&&u<=1&&v>=0&&v<=1)?[u,v]:null}
+function segPar(p,q,r,t){let best=1e9,bu=.5,bv=.5;const tr=u=>{const x=p.x+(q.x-p.x)*u,y=p.y+(q.y-p.y)*u,dx=t.x-r.x,dy=t.y-r.y,L=dx*dx+dy*dy||1e-12,v=clamp(((x-r.x)*dx+(y-r.y)*dy)/L,0,1),d=hyp(x-r.x-v*dx,y-r.y-v*dy);if(d<best){best=d;bu=u;bv=v;}};for(let a=0;a<=8;a++)tr(a/8);const c=bu;for(let a=-8;a<=8;a++)tr(clamp(c+a/64,0,1));return[bu,bv];}
+const _cA=new T.Vector3(),_cB=new T.Vector3();
 function segD(p,q,r,t){const f=(a,b,c)=>{const dx=c.x-b.x,dy=c.y-b.y,L=dx*dx+dy*dy||1e-12;let u=((a.x-b.x)*dx+(a.y-b.y)*dy)/L;u=clamp(u,0,1);return hyp(a.x-b.x-u*dx,a.y-b.y-u*dy)};return Math.min(f(p,r,t),f(q,r,t),f(r,p,q),f(t,p,q))}
 // corte: a linha cruzou a outra (do jeito que você vê na tela), corta — em qualquer ponto, até perto da mão da pessoa
 const _o=new T.Vector3();
 function crossing2(A,B,out){const a=scr(A),b=scr(B),ap=A.spPrev||a,bp=B.spPrev||b,sa=A===P.kite?2:1,sb=B===P.kite?2:1,tol=2.5/H*2;
   for(let i=sa;i<a.length-1;i++){const p=a[i],q=a[i+1];if(p.z>1||q.z>1)continue;for(let j=sb;j<b.length-1;j++){const r=b[j],t=b[j+1];if(r.z>1||t.z>1)continue;
     let hit=segX(p,q,r,t);
-    if(!hit&&ap[i]&&bp[j]&&ap[i+1]&&bp[j+1]){if(segX(p,q,bp[j],bp[j+1])||segX(ap[i],ap[i+1],r,t)||segX(p,q,r,bp[j])||segX(p,q,t,bp[j+1])||segX(r,t,p,ap[i])||segX(r,t,q,ap[i+1]))hit=[.5,.5];}
-    if(!hit&&segD(p,q,r,t)<tol)hit=[.5,.5];
-    if(hit){const P1=A.pts[i].clone().lerp(A.pts[i+1],hit[0]),P2=B.pts[j].clone().lerp(B.pts[j+1],hit[1]);out.copy(A===P.kite?P1:B===P.kite?P2:(P1.distanceTo(camera.position)<P2.distanceTo(camera.position)?P1:P2));return 0;}}}
+    if(!hit&&ap[i]&&bp[j]&&ap[i+1]&&bp[j+1]){if(segX(p,q,bp[j],bp[j+1])||segX(ap[i],ap[i+1],r,t)||segX(p,q,r,bp[j])||segX(p,q,t,bp[j+1])||segX(r,t,p,ap[i])||segX(r,t,q,ap[i+1]))hit=segPar(p,q,r,t);}
+    if(!hit&&segD(p,q,r,t)<tol)hit=segPar(p,q,r,t);
+    if(hit){const P1=A.pts[i].clone().lerp(A.pts[i+1],hit[0]),P2=B.pts[j].clone().lerp(B.pts[j+1],hit[1]);_cA.copy(P1);_cB.copy(P2);out.copy(A===P.kite?P1:B===P.kite?P2:(P1.distanceTo(camera.position)<P2.distanceTo(camera.position)?P1:P2));return 0;}}}
   return 9;}
 function crossing(A,B,out){const a=A.pts,b=B.pts;let best=1e9;const o=new T.Vector3();for(let i=2;i<a.length-1;i+=3)for(let j=2;j<b.length-1;j+=3){const d=segDist(a[i],a[Math.min(a.length-1,i+3)],b[j],b[Math.min(b.length-1,j+3)],o);if(d<best){best=d;out.copy(o);}}return best;}
 let relI=0;
@@ -1031,7 +1036,7 @@ function contacts(dt){for(const k in RELO)if(time-RELO[k].t>.6)delete RELO[k];co
     if(vis){const opp=A===P.kite?B:A;pc={opp};}
     if(true){const lo=diff>=0?B:A,win=diff>0?A:B;const key=A.id<B.id?A.id+'_'+B.id:B.id+'_'+A.id;if(!RELO[key]){RELO[key]={f:Math.random()<.35?99:rnd(.6,2.4),t:time};}RELO[key].t=time;const rate=(1.1+Math.abs(diff)*.18)*RELO[key].f;lo.dmg=(lo.dmg||0)+rate*dt;win.dmg=Math.min(.95,(win.dmg||0)+rate*dt*.12);if(Math.random()<.6)spark(pt,2,1);if(vis)relI=Math.max(relI,Math.min(1,Math.abs(diff)/12));
       if(!vis&&!A.relT&&!B.relT){A.relT=B.relT=2;label('relo!',pt,12,'#fff');}
-      if(lo.dmg>1){if(NET.on&&(lo.net||win.net||lo===P.kite)){if(NET.host)netCut(lo,win,pt);else lo.dmg=.99;}else cutKite(lo,win,pt);if(!NET.on||NET.host)return;}}}
+      if(lo.dmg>1){const cp=(lo===A?_cA:_cB).clone();if(NET.on&&(lo.net||win.net||lo===P.kite)){if(NET.host)netCut(lo,win,cp);else lo.dmg=.99;}else cutKite(lo,win,cp);if(!NET.on||NET.host)return;}}}
   const rl=$('relo');if(tg){}else if(pc&&G.state==='play'){rl.classList.remove('hidden');const me=P.kite;$('rbMe').style.width=Math.max(0,100-me.dmg*100)+'%';$('rbOp').style.width=Math.max(0,100-pc.opp.dmg*100)+'%';$('reloOpp').textContent=(pc.opp.owner.name||'DELE').toUpperCase();$('reloT').textContent=me.dmg<pc.opp.dmg?'RELO! SUA LINHA TÁ CORTANDO!':'RELO! SUA LINHA TÁ BAMBA, PUXA!';}else rl.classList.add('hidden');
   for(const A of live)for(const B of live){if(A===B||!B.nodes.length||(B.tailN||B.nodes.length)<8)continue;const a=A.pts;const tn=B.tailN||B.nodes.length;const tp=[];for(let i=2;i<tn;i+=3)tp.push([(B.tailPts?B.tailPts[i].p:B.nodes[i].p),i]);
     let cutAt=-1;for(let i=2;i<a.length-1&&cutAt<0;i++){for(let j=0;j<tp.length-1;j++){if(segDist(a[i],a[i+1],tp[j][0],tp[j+1][0],_o)<.7+.002*_o.distanceTo(camera.position)){cutAt=tp[j][1];break;}}}
@@ -1085,7 +1090,7 @@ function updReplay(dt){const R=RP.r,fr=R.fr,t0=fr[0].t,t1=fr[fr.length-1].t,dur=
   if(tt>=t1){if(!RP.boom){RP.boom=1;spark(R.pt,80,3);sfx('snap');labelScreen('✂ CORTOU AQUI!',30,'#ff5252');}if(RP.t>dur+2.2)endReplay();}}
 function cutKite(k,by,pt){
   spark(pt,60,2.5);addFaller(k.anchor||k.pos,pt,k.line);if(k===P.kite||by===P.kite){G.slow=.7;G.shake=.5;}
-  const fl=glows[0];k.state='voada';k.dangle=k.pos.distanceTo(pt)*.7;k.vel=V3(rnd(-1,1),rnd(.2,.8),-4.5);k.spinV=rnd(-5,5);k.cutT=0;
+  const fl=glows[0];k.state='voada';k.dangle=k.pos.distanceTo(pt)*.7;k.cutEnd=pt.clone();k.cutLen=k.pos.distanceTo(pt);k.vel=V3(rnd(-1,1),rnd(.2,.8),-4.5);k.spinV=rnd(-5,5);k.cutT=0;
   voadas.push(k);
   if(k===P.kite){if(by&&by.mesh)saveReplay(k,by,pt);for(const c of voadas)if(c.state==='presa'){c.state='voada';c.lineR.mesh.visible=true;}k.mine=true;P.kite=null;G.stash--;updHud();labelScreen('TE CORTARAM!',40,'#ff5252');say2('Ih, me cortaram!');sfx('lose');vib([60,40,120]);G.state='lost';
     setTimeout(()=>{if(G.state!=='lost')return;if(G.stash<=0){G.best=Math.max(G.best,G.score);try{localStorage.setItem('pipa3dBest',G.best)}catch(e){}$('overSub').textContent=`Cortou ${G.score} • Aparou ${G.ap} • Recorde: ${G.best}`;show('over');G.state='over';}
@@ -1250,7 +1255,8 @@ function update(dt){
       if(k.age>1.5){const w=hitWorld(k.pos);if(w){snag(k,w);}}
       // linha passa pela lata e pelas mãos
       const lp=lata.localToWorld(hv3.set(0,.07,.09)).clone(),hL=handWorld(-1,new T.Vector3()).clone(),hr=hR.clone();
-      const far=k.pts.slice(1);const pts=[lp,hr,...far.slice(2)];
+      {const off=hr.clone().sub(k.anchor);for(let i=0;i<k.pts.length;i++){const f=1-i/(k.pts.length-1);k.pts[i].addScaledVector(off,f*f*f);}}
+      const pts=[lp,...k.pts.filter((_,i)=>i!==1)];
       k.lineR.update(pts,(i,p,d)=>Math.max(.0005,d*.0007*(k.cF>0?2.2:1)*Math.max(.55,Math.min(1,150/d))));lineFlash(k);
       if(k.r>=k.maxR-1&&!k.longT){k.longT=1;tipShow('Acabou a linha da lata! <b>Risca pra baixo</b> pra recolher',3000);}
     }
@@ -1267,11 +1273,21 @@ function update(dt){
         if(kk.r>190){ai.mode='steer';ai.reel=1;}else ai.reel=0;
         {const vs=voadas.filter(v=>v.state==='voada'&&v.cutT>1.5&&v.pos.y>8&&!v.npcT);if(vs.length&&Math.random()<.55*DF().react+.2){const v=vs[(Math.random()*vs.length)|0];const d=v.pos.clone().sub(npcHand(n,V3(0,0,0)));if(d.length()<kk.maxR){v.npcT=n;ai.tv=v;ai.tth=clamp(Math.atan2(d.x,-d.z),-1.3,1.3);ai.tph=clamp(Math.atan2(d.y,hyp(d.x,d.z)),.15,1.2);ai.mode='steer';ai.t=rnd(2.5,4.5);setTimeout(()=>{if(v.npcT===n)v.npcT=null;},5000);}}}
         ai.hunt=0;const pkH=P.kite&&P.kite.state==='fly'&&P.kite.age>2.5;
-        if(DF().hunt&&pkH&&!ai.tv&&Math.random()<DF().hunt){ai.hunt=1;ai.mode='steer';ai.t=rnd(3.5,6);ai.hp=rnd(.5,.85);if(!n.warnT||time-n.warnT>7){n.warnT=time;labelScreen('⚠️ '+n.name+' tá vindo te cortar! FOGE!',22,'#ff5252');vib([20,40,20]);}}
+        const huP=DF().hunt||(CFG.diff==='f'?.25:.5),huMax=CFG.diff==='f'?1:CFG.diff==='d'?3:2,huN=npcs.filter(o=>o!==n&&o.ai&&o.ai.hunt).length;
+        if(pkH&&!ai.tv&&huN<huMax&&Math.random()<huP*(n.behind?1.6:1)){ai.hunt=1;ai.mode='steer';ai.t=rnd(4,7);ai.style=n.style||'perseguidor';ai.hp=ai.style==='costas'?rnd(.15,.4):rnd(.45,.85);
+          ai.h0=time;ai.t0=rnd(1,2.2);ai.side=Math.random()<.5?-1:1;ai.finta=ai.style==='surpresa'&&Math.random()<.6;ai.fez=0;
+          if(!n.warnT||time-n.warnT>7){n.warnT=time;const dx=n.pos.x-P.pos.x,dz=n.pos.z-P.pos.z,fw=dx*Math.sin(P.yaw)-dz*Math.cos(P.yaw),lt=dx*Math.cos(P.yaw)+dz*Math.sin(P.yaw);
+            const de=fw<-3?'POR TRÁS':Math.abs(lt)>Math.abs(fw)?(lt>0?'PELA DIREITA':'PELA ESQUERDA'):'PELA FRENTE';labelScreen('⚠️ '+n.name+' vem '+de+' te cortar! FOGE!',22,'#ff5252');vib([20,40,20]);}}
         else if(Math.random()<.3&&kk.r<190){ai.mode='dar';ai.t=rnd(1,2.5);}
         else if(others.length&&Math.random()<(n.lvl+G.score*.03)*.7*DF().aggr){const o=others[(Math.random()*others.length)|0];const p=V3(0,0,0).copy(o.anchor||o.pos).lerp(o.pos,rnd(.45,.85));const d=p.sub(npcHand(n,V3(0,0,0)));ai.tth=clamp(Math.atan2(d.x,-d.z)+rnd(-.25,.25),-1.2,1.2);ai.tph=clamp(Math.atan2(d.y,hyp(d.x,d.z))+rnd(-.1,.15),.2,1.15);ai.mode='steer';ai.t=rnd(1.5,3.2);}
-        else{ai.tth=-.9+n.idx*.9+rnd(-.45,.45);ai.tph=rnd(.4,.95);ai.mode='steer';ai.t=rnd(.8,2);}}
-      if(ai.hunt){const pk=P.kite;if(!pk||pk.state!=='fly'||ai.t<0)ai.hunt=0;else{const tp=V3(0,0,0).copy(pk.anchor||pk.pos).lerp(pk.pos,ai.hp+Math.sin(time*1.3+n.idx)*.08).add(V3(Math.sin(time*2+n.idx)*2,0,0));const d=tp.sub(npcHand(n,V3(0,0,0)));ai.tth=clamp(Math.atan2(d.x,-d.z),-1.35,1.35);ai.tph=clamp(Math.atan2(d.y,hyp(d.x,d.z))+.05,.15,1.2);ai.mode='steer';ai.reel=kk.r>d.length()+25?1:0;}}
+        else{ai.tth=[-.9,0,.9,-.45,.45][n.idx%5]+rnd(-.45,.45);ai.tph=rnd(.4,.95);ai.mode='steer';ai.t=rnd(.8,2);}}
+      if(ai.hunt){const pk=P.kite;if(!pk||pk.state!=='fly'||ai.t<0)ai.hunt=0;else{const tp=V3(0,0,0).copy(pk.anchor||pk.pos).lerp(pk.pos,ai.hp+Math.sin(time*1.3+n.idx)*.08);
+        {const st=ai.style||'perseguidor',el=time-(ai.h0||time),t0=ai.t0||1.5,u=clamp((el-t0)/.9,0,1),ap=1-u*u*(3-2*u),dist=tp.distanceTo(npcHand(n,V3(0,0,0))),sc=1+dist/60;
+          if(st==='surpresa'&&ai.finta&&!ai.fez&&el>t0*.55){ai.side*=-1;ai.fez=1;}
+          const lat=V3(-(pk.pos.z-tp.z),0,pk.pos.x-tp.x).normalize();let ox=0,oy=0;
+          if(st==='surpresa')ox=ai.side*9*ap;else if(st==='rasante'){oy=-7*ap;ox=ai.side*3*ap;}else if(st==='alto'){oy=9*ap;ox=ai.side*4*ap;}else if(st==='costas')oy=4*ap;
+          ox+=Math.sin(time*(st==='perseguidor'?2:2.6)+n.idx)*(st==='perseguidor'?2:3)*(1-ap*.7);
+          tp.addScaledVector(lat,ox*sc).add(V3(0,oy*sc,0));}const d=tp.sub(npcHand(n,V3(0,0,0)));ai.tth=clamp(Math.atan2(d.x,-d.z),-1.35,1.35);ai.tph=clamp(Math.atan2(d.y,hyp(d.x,d.z))+.05,.15,1.2);ai.mode='steer';ai.reel=kk.r>d.length()+25?1:0;}}
       if(ai.tv){const v=ai.tv;if(!voadas.includes(v)||v.state!=='voada'||ai.t<0)ai.tv=null;else{const d=v.pos.clone().sub(npcHand(n,V3(0,0,0)));ai.tth=clamp(Math.atan2(d.x,-d.z),-1.3,1.3);ai.tph=clamp(Math.atan2(d.y,hyp(d.x,d.z)),.15,1.2);ai.mode='steer';if(kk.r<d.length()-5)ai.reel=0;}}
       if(kk.contact&&Math.random()<(ai.hunt?.9:n.lvl)*dt*6*DF().react){ai.mode='puxa';ai.t=rnd(.4,.9);n.jerk=1;}
       const ctl=ai.mode==='dar'&&kk.age>0?{held:false}:ai.mode==='puxa'?{pull:true,held:true,vth:0,vph:0}:{held:true,vth:clamp(wrapA(ai.tth-kk.th)*2.4*(ai.hunt?DF().spd||1:1)+Math.sin(time*2.2+n.idx*2)*.35,-1.5*(ai.hunt?DF().spd||1:1),1.5*(ai.hunt?DF().spd||1:1)),vph:clamp((ai.tph-kk.ph)*2.4*(ai.hunt?DF().spd||1:1)+Math.cos(time*1.7+n.idx)*.2,-1.5*(ai.hunt?DF().spd||1:1),1.5*(ai.hunt?DF().spd||1:1)),reel:ai.reel?-8:0};
@@ -1293,7 +1309,8 @@ function update(dt){
       else{v.vel.x+=Math.sin(v.cutT*1.3+v.flut)*.6*dt;v.vel.y+=(.3-v.vel.y)*dt*.4;}
       v.pos.addScaledVector(v.vel,dt);
       if(G.state==='play'&&!v.mine&&v.cutT>1.5&&v.pos.y<P.pos.y+2.6&&hyp(v.pos.x-P.pos.x,v.pos.z-P.pos.z)<2.4){aparar(v,'PEGOU NO AR! +1 🪁');continue;}v.psi+=v.spinV*dt;v.slack=1;
-      orientKite(v,camera.position);updTail(v,dt);const end=v.pos.clone().add(V3(0,-v.dangle,v.dangle*.4));const mid=v.pos.clone().lerp(end,.5).add(V3(Math.sin(v.cutT*2)*1.5,0,0));
+      orientKite(v,camera.position);updTail(v,dt);const hang=v.pos.clone().add(V3(0,-v.dangle,v.dangle*.4));if(v.cutEnd){v.cutEnd.lerp(hang,Math.min(1,dt*.7));v.cutEnd.y-=dt*Math.min(3,1+v.cutT*2);v.cutEnd.x+=Math.sin(VENTO.yaw)*dt*2;}const end=v.cutEnd||hang;
+      const mid=v.pos.clone().lerp(end,.5).add(V3(Math.sin(v.cutT*2)*1.5*Math.min(1,v.cutT),-Math.min(1,v.cutT*.8)*v.pos.distanceTo(end)*.12,0));
       const pts=[];for(let j=0;j<24;j++){const t=j/23,it=1-t;pts.push(V3(it*it*v.pos.x+2*it*t*mid.x+t*t*end.x,it*it*v.pos.y+2*it*t*mid.y+t*t*end.y,it*it*v.pos.z+2*it*t*mid.z+t*t*end.z));}if(v.noLine){v.lineR.mesh.visible=false;v.vpts=null;if(v.tailR)v.tailR.mesh.visible=false;if(v.bows)v.bows.mesh.visible=false;}else{v.lineR.update(pts,lineW);v.vpts=pts;v.dangle=Math.max(1,v.dangle-dt*.8);}
       if(P.kite&&P.kite.state==='fly'&&!v.mine&&v.cutT>.6&&!(v.freeT&&performance.now()<v.freeT)){const pk=P.kite;let hit=pk.pos.distanceTo(v.pos)<2.4*kScale(pk);
         if(!hit){const tn=(v.tailPts||[]).slice(0,v.tailN||v.nodes.length).filter((_,i)=>i%3===0).map(x=>x.p);tn.unshift(v.pos);const la=scr(pk),tol=24/H*2;
