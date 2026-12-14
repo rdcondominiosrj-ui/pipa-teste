@@ -415,6 +415,8 @@ const cityLights=(()=>{const n=4000,p=new Float32Array(n*3),c=new Float32Array(n
 let townOn=true;
 // ================= Rocinha: foto real ao fundo + lajes 3D =================
 // Foto: "1 rocinha panorama 2014" — Chensiyuan, CC BY-SA 4.0, via Wikimedia Commons. Texturas: Poly Haven (CC0).
+const ROC_COL=[];/* caixas das casas 3D da Rocinha (só p/ a pipa do jogador abaixo do limite antigo) */
+function rocHit(p){for(const c of ROC_COL){if(Math.abs(P.pos.x-c.x)<c.hw&&Math.abs(P.pos.z-c.z)<c.hd)continue;if(p.y<c.h&&Math.abs(p.x-c.x)<c.hw&&Math.abs(p.z-c.z)<c.hd)return true;}return false}
 const rocinha=new T.Group();rocinha.visible=false;scene.add(rocinha);const ROC_NPC=[];
 {const TL=new T.TextureLoader();const tx=f=>{const t=TL.load('scn/'+f+'.jpg');t.encoding=T.sRGBEncoding;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t;};
  const R=320,H=Math.PI*R/3.09,eye=9+1.58;
@@ -428,7 +430,7 @@ const rocinha=new T.Group();rocinha.visible=false;scene.add(rocinha);const ROC_N
  let sd=7;const rr=()=>(sd=sd*16807%2147483647)/2147483647,RR=(a,b)=>a+rr()*(b-a);
  function tank(x,y,z){const g=new T.Group();g.add(sh(new T.Mesh(new T.CylinderGeometry(.62,.55,.78,20),mTank)));const l=new T.Mesh(new T.CylinderGeometry(.66,.66,.1,20),mTankT);l.position.y=.43;g.add(l);g.position.set(x,y+.39,z);rocinha.add(g);}
  function dish(x,y,z,ry){const d=new T.Mesh(new T.SphereGeometry(.45,16,8,0,6.28,0,.7),mDish);d.rotation.set(-1.2,ry,0);d.position.set(x,y+.9,z);rocinha.add(d);const p=new T.Mesh(new T.CylinderGeometry(.03,.03,.9,6),mDish);p.position.set(x,y+.45,z);rocinha.add(p);}
- function bld(x,z,w,d,top,base,opt={}){const h=top-base;const g=boxUV(new T.BoxGeometry(w,h,d),w,h,d,opt.brick?2.2:6);const m=sh(new T.Mesh(g,opt.brick?mBr:mWall[Math.floor(rr()*mWall.length)]));m.position.set(x,base+h/2,z);rocinha.add(m);
+ function bld(x,z,w,d,top,base,opt={}){const h=top-base;ROC_COL.push({x,z,hw:w/2,hd:d/2,h:top});const g=boxUV(new T.BoxGeometry(w,h,d),w,h,d,opt.brick?2.2:6);const m=sh(new T.Mesh(g,opt.brick?mBr:mWall[Math.floor(rr()*mWall.length)]));m.position.set(x,base+h/2,z);rocinha.add(m);
    for(let f=base+2;f<top-.8;f+=2.8){for(const sx of[-1,1]){if(rr()<.35)continue;const wi=new T.Mesh(new T.BoxGeometry(.9,1,.06),((Math.sin(x*12.9+z*7.3+f*3.7+sx)*43758.5)%1+1)%1<.4?matWinLit:mWin);wi.position.set(x+sx*w*.22,f,z+d/2+.02);rocinha.add(wi);}}
    const rt=opt.roof||(rr()<.55?'laje':rr()<.5?'telha':'zinco');
    if(rt==='laje'){const sl=sh(new T.Mesh(boxUV(new T.BoxGeometry(w+.2,.22,d+.2),w+.2,.22,d+.2,3),mConc));sl.position.set(x,top+.11,z);rocinha.add(sl);
@@ -782,7 +784,8 @@ function flyKite(k,dt,c){
   const swPh=(.03*Math.sin(tt*1.13+k.flut*1.7)*(.6+V.turb)+gs*.4*Math.max(0,1.2-k.ph))*ext;
   k.th+=(k.vth+swTh)*dt*.68;k.ph+=(k.vph+swPh)*dt*.68;k.r+=k.dr*dt;
   k.th=wrapA(k.th);
-  if(k.ph<.07){k.ph=.07;k.dph=Math.max(0,k.dph);k.vph=Math.max(0,k.vph)}if(k.ph>1.25){k.ph=1.25;k.dph=Math.min(0,k.dph);k.vph=Math.min(0,k.vph)}
+  {const phMin=(k===P.kite&&CFG.place==='rocinha'&&k.anchor)?Math.min(.07,Math.max(-.12,Math.asin(clamp((3-k.anchor.y)/Math.max(k.r,3),-1,1)))):.07;   /* Rocinha: a pipa do jogador desce até ~3 m de altura */
+   if(k.ph<phMin){k.ph=phMin;k.dph=Math.max(0,k.dph);k.vph=Math.max(0,k.vph)}}if(k.ph>1.25){k.ph=1.25;k.dph=Math.min(0,k.dph);k.vph=Math.min(0,k.vph)}
   if(k.r>k.maxR){k.r=k.maxR;k.dr=0}if(k.r<3){k.r=3;k.dr=Math.max(0,k.dr)}
   const sp=hyp(k.vth*Math.cos(k.ph),k.vph);
   if(c.nose){}
@@ -1511,7 +1514,7 @@ function update(dt){
     else if(k.state==='fly'){
       const ctl={held,mom:true,pull:!!P.pull,vth:FV.x*.0021,vph:-FV.y*.0021,reel:FV.y>200?-FV.y*.012:0};flyKite(k,dt,ctl);
       placeKite(k,P.pos.clone().setY(P.pos.y+1.45),dt);
-      if(k.age>1.5){const w=hitWorld(k.pos);if(w){snag(k,w);}}
+      if(k.age>1.5){const w=hitWorld(k.pos);if(w){snag(k,w);}else if(CFG.place==='rocinha'&&k.ph<.07&&rocHit(k.pos))snag(k,'NA CASA');}
       // linha passa pela lata e pelas mãos
       const lp=lata.localToWorld(hv3.set(0,.07,.09)).clone(),hL=handWorld(-1,new T.Vector3()).clone(),hr=hR.clone();
       {const off=hr.clone().sub(k.anchor);for(let i=0;i<k.pts.length;i++){const f=1-i/(k.pts.length-1);k.pts[i].addScaledVector(off,f*f*f);}}
