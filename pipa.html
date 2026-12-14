@@ -542,9 +542,10 @@ function flyKite(k,dt,c){
   // puxar a linha ganha força aos poucos (~0,3 s) e solta rápido
   k.pullR=(k.pullR||0)+((c.pull?1:0)-(k.pullR||0))*Math.min(1,dt*(c.pull?3.2:6));const pr=.35+.65*k.pullR;
   // bicar: o bico vira com velocidade limitada, sem saltos
-  if(c.held&&k.psiT!=null&&!k.spinV){const e=wrapA(k.psiT-k.psi);k.psi=wrapA(k.psi+clamp(e*Math.min(1,dt*11),-8*dt,8*dt));}if(!c.held)k.psiT=null;
+  if(c.held&&k.psiT!=null&&!k.spinV){const e=wrapA(k.psiT-k.psi);k.psi=wrapA(k.psi+clamp(e*Math.min(1,dt*24),-22*dt,22*dt));}if(!c.held){k.psiT=null;k.risca=false;}
+  const bic=!!(k.risca&&c.held&&c.mom&&!c.pull&&!c.nose&&(k.spd||0)>.02);
   // rajada inclina a pipa para um lado quando chega
-  {const dg=gs-(k._gp||0);k._gp=gs;if(dg>0&&!k.spinV)k.psi=wrapA(k.psi+dg*V.gl*.8);}
+  {const dg=gs-(k._gp||0);k._gp=gs;if(dg>0&&!k.spinV&&!bic)k.psi=wrapA(k.psi+dg*V.gl*.8);}
   if(c.nose){const taut=c.held||c.pull;k.drive=(k.drive||0)*Math.exp(-dt*1.8);
     if(k.spinV){k.psi=wrapA(k.psi+k.spinV*dt);k.spinV*=Math.exp(-dt*1.5);if(Math.abs(k.spinV)<.5)k.spinV=0;}
     else if(!taut){k.psi=wrapA(k.psi+wrapA(Math.sin(performance.now()/900+k.flut)*.08-k.psi)*Math.min(1,dt*1.6));}
@@ -560,9 +561,12 @@ function flyKite(k,dt,c){
   if(c.held&&c.mom&&!c.pull){k.spd=(k.spd||0)*Math.exp(-dt*4);const cp=Math.max(.35,Math.cos(k.ph));k.dth=-Math.sin(k.psi)*k.spd/cp;k.dph=Math.cos(k.psi)*k.spd-(Math.max(0,k.ph-.95)*.8);k.dr+=(1.6-k.dr)*Math.min(1,dt*2);}
   // inércia: a velocidade real persegue a comandada com aceleração limitada (acelera e freia aos poucos)
   {const rsp=c.pull?5.5:c.held?6.5:3.2,am=c.held||c.pull?5:2.5;k.vth=k.vth||0;k.vph=k.vph||0;
-   k.vth+=clamp((k.dth-k.vth)*rsp,-am,am)*dt;k.vph+=clamp((k.dph-k.vph)*rsp,-am,am)*dt;}
+   if(bic){// BICAR: a pipa anda para onde o bico aponta, já; só a força cresce/diminui suave (sem tranco)
+     const cp=Math.max(.35,Math.cos(k.ph)),tg=hyp(k.dth*cp,k.dph);if(k._vs==null)k._vs=hyp(k.vth*cp,k.vph);
+     k._vs+=clamp((tg-k._vs)*14,-16,16)*dt;if(tg>1e-4){const f=k._vs/tg;k.vth=k.dth*f;k.vph=k.dph*f;}else{k.vth*=Math.exp(-dt*6);k.vph*=Math.exp(-dt*6);}}
+   else{k._vs=null;k.vth+=clamp((k.dth-k.vth)*rsp,-am,am)*dt;k.vph+=clamp((k.dph-k.vph)*rsp,-am,am)*dt;}}
   // balanço natural no vento + empurrão da rajada (sobe e escorrega de lado)
-  const ext=c.pull?.45:c.held?.7:1,tt=V.t;
+  const ext=c.pull?.45:bic&&(k.spd||0)>.15?.25:c.held?.7:1,tt=V.t;
   const swTh=((.045*Math.sin(tt*.71+k.flut)+.025*Math.sin(tt*1.87+k.flut*2.3))*(.6+.8*V.turb)+gs*.2*V.gl+wrapA(V.yaw-k.th)*.15)*ext;
   const swPh=(.03*Math.sin(tt*1.13+k.flut*1.7)*(.6+V.turb)+gs*.4*Math.max(0,1.2-k.ph))*ext;
   k.th+=(k.vth+swTh)*dt*.68;k.ph+=(k.vph+swPh)*dt*.68;k.r+=k.dr*dt;
@@ -580,6 +584,7 @@ function flyKite(k,dt,c){
   else if(k.spinV){k.psi+=k.spinV*dt;k.spinV*=Math.exp(-dt*1.5);if(Math.abs(k.spinV)<.5)k.spinV=0;}
   else if(k.tail==='p'&&!c.held){k.psi+=1.6*dt;}
   else{const hx=-k.dth*Math.cos(k.ph);let tgt=sp>.08?clamp(Math.atan2(hx,Math.max(k.dph,Math.abs(hx)*.35)),-1.3,1.3):0;tgt+=Math.sin(performance.now()/430+k.flut)*.5*TL.wob*(c.held?.4:1);k.psi+=wrapA(tgt-k.psi)*Math.min(1,dt*(c.held?7:2.5));}
+  {const w=dt>0&&k._psp!=null?wrapA(k.psi-k._psp)/dt:0;k._psp=k.psi;k.turnR=(k.turnR||0)+(clamp(w,-12,12)-(k.turnR||0))*Math.min(1,dt*10);}
   k.saw=(Math.abs(k.dr)*2.4+k.r*sp*.55+k.boost*14)*k.force;
   k.slack+=((c.pull?0:c.held?.12:Math.max(.35,1-gs*1.2))-k.slack)*Math.min(1,dt*(c.pull?3:2.5));
 }
@@ -596,7 +601,7 @@ function placeKite(k,anchor,dt){
   k.pts=pts;const wm=k.cF>0?2.4:1;k.lineR.update(pts,(i,p,d)=>Math.max(.0006,d*.0007*wm*Math.max(.55,Math.min(1,150/d))));lineFlash(k);
 }
 function lineFlash(k){const m=k.lineR.mesh.material;if(k.cF>0){m.color.set(((performance.now()/90)|0)%2?'#fff36b':'#ff3030');}else m.color.set(k.line);}
-function orientKite(k,look){const s=kScale(k);k.mesh.scale.set(s,s,s);k.mesh.position.copy(k.pos);k.mesh.lookAt(look);k.mesh.rotateZ(k.psi);
+function orientKite(k,look){const s=kScale(k);k.mesh.scale.set(s,s,s);k.mesh.position.copy(k.pos);k.mesh.lookAt(look);k.mesh.rotateZ(k.psi);if(k.turnR)k.mesh.rotateY(clamp(-k.turnR*.035,-.35,.35));
   k.flut+=.016*(8+k.slack*6);k.mesh.rotateY(Math.sin(k.flut*1.7)*.05);}
 function updTail(k,dt){
   const N=k.nodes.length;if(!N)return;const n=Math.max(2,Math.min(N,k.tailN||N));const s=kScale(k),seg=.3*s;
@@ -940,7 +945,7 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 function gesture(dx,dy){const k=P.kite;if(!k)return;
   if(k.state==='hand')return;
   if(k.state!=='fly')return;const len=hyp(dx,dy);if(len<1.5)return;const h=Math.atan2(dy,dx);if(kp.lastH!==null)hAcc+=wrapA(h-kp.lastH);kp.lastH=h;
-  {const g=k.S.gain*k.TL.spd;const tg=Math.atan2(-dx,-dy),b0=k.psiT!=null?k.psiT:k.psi;k.psiT=wrapA(b0+wrapA(tg-b0)*Math.min(1,len*.05));k.spd=Math.min(1.9,(k.spd||0)+len*.0048*g*(len/(len+6)));k.boost=Math.max(k.boost,.12);P.tent=(P.tent||0)+hyp(dx,dy);if(P.tent>26){P.tent=0;sfx('tcha');P.jerk=Math.min(1,P.jerk+.5);P.jerkSide*=-1;}}
+  {const g=k.S.gain*k.TL.spd;const tg=Math.atan2(-dx,-dy),b0=k.psiT!=null?k.psiT:k.psi;k.psiT=wrapA(b0+wrapA(tg-b0)*Math.min(1,len*.04));k.spd=Math.min(2.2,(k.spd||0)+len*.0055*g);k.risca=true;k.boost=Math.max(k.boost,.12);P.tent=(P.tent||0)+hyp(dx,dy);if(P.tent>26){P.tent=0;sfx('tcha');P.jerk=Math.min(1,P.jerk+.5);P.jerkSide*=-1;}}
   if(Math.abs(hAcc)>5.4&&!k.spinV){k.spinV=Math.sign(hAcc)*13*k.TL.spin;hAcc=0;label('CORRUPIO!',k.pos,18,'#fff');}
   {const now=performance.now();if(dy<-1){if(!PUX.run||(!PUX.run.done&&now-PUX.run.t>900))PUX.run={t:now,d:0};PUX.run.d+=-dy;if(!PUX.run.done&&PUX.run.d>H*.07){PUX.run.done=true;puxao();}}else if(dy>3)PUX.run=null;} if(FV.y<-1700&&!k.rancT){k.rancT=1;label('RANCÃO!',k.pos,18,'#ffd84d');setTimeout(()=>k.rancT=0,900);}
   if(FV.y>1300&&!k.desbT){k.desbT=1;label('DESBICOU!',k.pos,17,'#fff');setTimeout(()=>k.desbT=0,900);}
