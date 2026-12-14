@@ -448,7 +448,7 @@ const rocinha=new T.Group();rocinha.visible=false;scene.add(rocinha);const ROC_N
    const ground=z*.32-2;let top=ground+RR(2.8,3.2)*Math.floor(RR(1,4.5))+(z>0?RR(0,2.5):0);if(r<18)top=Math.min(top,RR(6.5,8.7));else if(r<32)top=Math.min(top,RR(8,11.5));bld(x,z,w,d,top,ground-25,{brick:rr()<.5});used.push([x,z,Math.max(w,d)*.55]);}
  // fios e varal
  const wm=new T.LineBasicMaterial({color:'#1b1b1b'});const wire=(a,b,s)=>{const pts=[];for(let i=0;i<=12;i++){const t=i/12,p=a.clone().lerp(b,t);p.y-=s*4*t*(1-t);pts.push(p);}rocinha.add(new T.Line(new T.BufferGeometry().setFromPoints(pts),wm));};
- for(let i=0;i<14;i++){const a=V3(RR(-30,30),RR(9,14),RR(-35,10)),b=V3(RR(-30,30),RR(8,13),RR(-35,10));wire(a,b,RR(.3,1.2));}
+ for(let i=0;i<14;i++){const a=V3(RR(-30,30),RR(9,14),RR(-35,10)),b=V3(RR(-30,30),RR(8,13),RR(-35,10));RR(.3,1.2);/* fios pretos da Rocinha retirados (sorteio mantido p/ não mudar o resto do morro) */}
  wire(V3(-3.8,10.5,3.8),V3(3.8,10.5,3.8),.15);
  const cloth=['#e53935','#fdd835','#1e88e5','#fff','#43a047'];for(let i=0;i<6;i++){const c=new T.Mesh(new T.PlaneGeometry(.38,.5),new T.MeshStandardMaterial({color:cloth[i%5],side:T.DoubleSide,roughness:1}));c.position.set(-3+i*1.15,10.15,3.8);rocinha.add(c);}
  // junta as peças paradas por material (bem menos desenho por quadro, celular agradece)
@@ -1221,7 +1221,7 @@ function launch(){const k=P.kite;if(!k||k.state!=='hand')return;k.state='fly';k.
 
 // ================= labels / fx =================
 const labels=[];
-function label(txt,pos,size,col,life=1.5){const d=document.createElement('div');d.className='lbl';d.textContent=txt;d.style.fontSize=size+'px';d.style.color=col;document.body.appendChild(d);labels.push({d,pos:pos?pos.clone():null,t:0,life});}
+function label(txt,pos,size,col,life=1.5){return;/* frases no meio da tela desligadas: fica só o BUM e as bolinhas de 5 pipas */const d=document.createElement('div');d.className='lbl';d.textContent=txt;d.style.fontSize=size+'px';d.style.color=col;document.body.appendChild(d);labels.push({d,pos:pos?pos.clone():null,t:0,life});}
 function labelScreen(txt,size,col){label(txt,null,size,col,1.25);}
 const sparkGeo=new T.BufferGeometry(),SPN=220,spPos=new Float32Array(SPN*3),spVel=new Float32Array(SPN*3),spLife=new Float32Array(SPN);
 sparkGeo.setAttribute('position',new T.BufferAttribute(spPos,3));
