@@ -1471,7 +1471,8 @@ function vzRelease(){if(VZ.mic){for(const t of VZ.mic.getTracks())t.stop();VZ.mi
 function vzStop(){vzRelease();for(const k in VZ.calls)vzDrop(+k,true);VZ.roster={};VZ.lastRoster='';VZ.open=false;vzPanel();vzBtn();}
 function vzLevel(an,buf){if(!an)return 0;an.getFloatTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];return Math.sqrt(s/buf.length);}
 /* a cada 0,12 s: quem está falando (o nome acende), religa quem caiu, solta o microfone parado há 20 s */
-setInterval(()=>{const bar=$('vz');if(!bar)return;const show=NET.on&&!$('hud').classList.contains('hidden');bar.style.display=show?'flex':'none';if(!NET.on){if(VZ.lastRoster!=='')vzStop();return;}
+setInterval(()=>{const bar=$('vz');if(!bar)return;const show=NET.on;   /* aparece assim que cria ou entra na sala (menu, partida e telas de fim) */bar.style.display=show?'flex':'none';
+  {const mn=!$('menu').classList.contains('hidden');bar.classList.toggle('vzTop',mn);$('vzMsg').classList.toggle('vzTop',mn);}   /* no menu: canto de cima, longe das opções */if(!NET.on){if(VZ.lastRoster!=='')vzStop();return;}
   for(const k in VZ.calls){const c=VZ.calls[k];const lv=vzLevel(c.an,c.buf);c.lv=Math.max(lv,(c.lv||0)*.6);const on=c.lv>.012&&!c.muted;if(on!==!!c.spk){c.spk=on;vzMark(+k,on);}}
   const my=VZ.micOn?vzLevel(VZ.myAn,VZ.myBuf):0;VZ.myLv=Math.max(my,(VZ.myLv||0)*.6);$('vzMic').classList.toggle('spk',VZ.micOn&&VZ.myLv>.012);
   if(!VZ.micOn&&VZ.mic){VZ.idleT+=.12;if(VZ.idleT>20)vzRelease();}
@@ -1494,6 +1495,7 @@ function vzPanel(){const L=$('vzList');if(!L)return;$('vzCnt').textContent=Objec
 .vzR b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}.vzR.spk b{color:#7dff8a}.vzR.spk b::before{content:'🔊 '}
 .vzS{font-weight:600;opacity:.75;font-size:11px}.vzR input{width:70px}.vzR button{background:none;border:0;font-size:16px;padding:0 2px}
 #vzMsg{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(50% - 157px);z-index:6;color:#fff;font:800 12px system-ui;background:rgba(0,0,0,.55);padding:4px 9px;border-radius:9px;pointer-events:none;opacity:0;transition:opacity .4s;white-space:nowrap}
+#vz.vzTop{top:max(10px,env(safe-area-inset-top))}#vzMsg.vzTop{top:calc(max(10px,env(safe-area-inset-top)) + 106px)}
 .tag.vzSpk{color:#7dff8a!important}.tag.vzSpk::before{content:'🔊 '}`;document.head.appendChild(st);
   const d=document.createElement('div');d.id='vz';d.innerHTML='<div id="vzCol"><button id="vzMic" title="Microfone desligado">🎤</button><button id="vzPeople" title="Quem está na sala">👥<span id="vzCnt"></span></button></div><div id="vzList"></div>';document.body.appendChild(d);
   const m=document.createElement('div');m.id='vzMsg';document.body.appendChild(m);
