@@ -217,7 +217,7 @@ function applyTime(k){const t=TIMES[k];skyU.top.value.set(t.top);skyU.hor.value.
   for(const c of clouds)scene.remove(c);clouds=[];
   const texs=[0,1,2,3].map(i=>cloudCanvas(i*17+3,t.cl[0],t.cl[1]));
   for(let i=0;i<(t.night?10:22);i++){const m=new T.Sprite(new T.SpriteMaterial({map:texs[i%4],transparent:true,depthWrite:false,fog:false,opacity:t.night?.5:.92}));const s=rnd(120,260);m.scale.set(s,s*.5,1);
-    const a=rnd(-PI*.9,PI*.9),d=rnd(500,1300);m.position.set(Math.sin(a)*d,rnd(140,320),-Math.cos(a)*d);m.renderOrder=0;scene.add(m);clouds.push(m);}
+    const a=rnd(-PI*.9,PI*.9),d=rnd(450,1150);m.position.set(Math.sin(a)*d,rnd(380,720),-Math.cos(a)*d);m.renderOrder=0;scene.add(m);clouds.push(m);}
 }
 
 // ================= world =================
@@ -1006,7 +1006,7 @@ function mergeInto(root,target){root.updateMatrixWorld(true);const B=new Map();
 // ================= game state =================
 let CFG={diff:'m',model:'pipa',place:'praia',time:'noite',shirt:'#c62828',cap:'#151515',size:'m',tail:'m',cab:'meio'};try{Object.assign(CFG,JSON.parse(localStorage.getItem('pipa3d')||'{}'))}catch(e){}
 if(!['rocinha','campo','praia'].includes(CFG.place))CFG.place='rocinha';
-const DIFF={f:{pw:.65,aggr:.45,react:.4},m:{pw:1,aggr:1,react:1},d:{pw:1.75,aggr:2.6,react:3.2,hunt:.78,spd:1.75}};const DF=()=>DIFF[CFG.diff]||DIFF.m;
+const DIFF={f:{pw:.65,aggr:.45,react:.4},m:{pw:1,aggr:1,react:1},d:{pw:1.75,aggr:2.6,react:3.2,hunt:.95,spd:1.75}};const DF=()=>DIFF[CFG.diff]||DIFF.m;
 // ===== IA de batalha (etapa 2) =====
 // Os adversários só escolhem comandos — guiar, puxar, dar linha — como o jogador; a pipa deles voa com a mesma física, inércia e vento.
 // per: chance de perceber que o jogador vem cortar; del: tempo de reação (s); pre: chance de puxar ANTES do cruzamento (defesa e ataque);
@@ -1016,9 +1016,9 @@ const AISTAT={hunts:0,per:0,def:0,fuga:0,atkPull:0,dir:{tras:0,frente:0,dir:0,es
 const AIv=Array.from({length:6},()=>new T.Vector3()),PKV={p:new T.Vector3(),v:new T.Vector3(),t:-1,ok:0};
 function aiDir(n){const dx=n.pos.x-P.pos.x,dz=n.pos.z-P.pos.z,fw=dx*Math.sin(P.yaw)-dz*Math.cos(P.yaw),lt=dx*Math.cos(P.yaw)+dz*Math.sin(P.yaw);return fw<-3?'tras':Math.abs(lt)>Math.abs(fw)?(lt>0?'dir':'esq'):'frente';}
 // volta para o seu canto do céu, sem encostar nas outras pipas
-function aiHome(n,kk,ai){const h=n.home||{th:[-.9,0,.9,-.45,.45][n.idx%5],ph:.65};let th=h.th+rnd(-.3,.3);const ph=clamp(h.ph+rnd(-.12,.12),.3,1.05);
+function aiHome(n,kk,ai){const h=n.home||{th:[-.9,0,.9,-.45,.45][n.idx%5],ph:.65};let th=h.th+rnd(-.3,.3);const ph=clamp(h.ph+rnd(-.12,.12),.3,1.18);
   if(kk.anchor)for(const o of npcs){if(o===n||!o.kite||o.kite.state!=='fly')continue;const p=AIv[0].copy(kk.anchor).addScaledVector(kDir(th,ph),kk.r);if(p.distanceTo(o.kite.pos)<35)th+=(wrapA(th-o.kite.th)>=0?1:-1)*.4;}
-  ai.tth=clamp(th,-1.3,1.3);ai.tph=ph;ai.mode='steer';ai.t=rnd(.8,2);}
+  ai.tth=clamp(th,-1.3,1.3);ai.tph=ph;ai.mode='steer';ai.t=CFG.diff==='d'?rnd(.4,1):rnd(.8,2);}
 // distância NA TELA (a mesma regra do corte: as linhas se cruzam como o jogador vê); só conta o trecho da linha que está na frente da câmera
 const AIP=Array.from({length:5},()=>new T.Vector3()),AIY={y:0};
 function aiS(p,o){o.copy(p).project(camera);o.x*=camera.aspect;return o;}
@@ -1029,7 +1029,7 @@ function aiBattle(n,kk,ai,dt){const B=AIB[CFG.diff]||AIB.m,pk=P.kite;if(ai.cd>0)
   if(pk&&pk.state==='fly'&&pk.age>3&&kk.anchor&&pk.anchor&&B.per>0){
     if(PKV.t!==time){const mv=PKV.p.distanceTo(pk.pos);if(PKV.ok&&dt>0&&mv<3){PKV.v.lerp(AIv[1].subVectors(pk.pos,PKV.p).multiplyScalar(1/dt),Math.min(1,dt*6));}else PKV.v.set(0,0,0);PKV.p.copy(pk.pos);PKV.ok=1;PKV.t=time;}
     // 0) OPORTUNIDADE (difícil): jogador dando linha (linha bamba) ou com a pipa lenta → ataca agora
-    if(B.opp&&!ai.hunt&&!ai.fuga&&!ai.tv&&(pk.slack>.35||pk.saw<35)&&npcs.filter(o=>o.ai&&o.ai.hunt).length<3&&Math.random()<dt*.8){
+    if(B.opp&&!ai.hunt&&!ai.fuga&&!ai.tv&&(pk.slack>.35||pk.saw<35)&&npcs.filter(o=>o.ai&&o.ai.hunt).length<4&&Math.random()<dt*2){
       ai.hunt=1;ai.mode='steer';ai.t=rnd(2.5,4);ai.style='perseguidor';ai.hp=rnd(.45,.8);ai.h0=time;ai.t0=.4;ai.side=1;ai.finta=0;ai.fez=1;AISTAT.hunts++;AISTAT.opp=(AISTAT.opp||0)+1;AISTAT.dir[aiDir(n)]++;}
     const sP=aiS(pk.pos,AIv[3]),sF=aiS(AIv[4].copy(pk.pos).addScaledVector(PKV.v,.45),AIv[5]);
     if(sP.z<1&&sF.z<1){
@@ -1086,12 +1086,12 @@ function setupNPCs(){
   // etapa 2: menos adversários e bem espalhados — 3 no fácil e no médio, 4 no difícil; sempre 1 atrás do jogador.
   // Cada um tem um "canto do céu" (home) longe dos outros, em alturas e distâncias diferentes.
   const NN=CFG.diff==='d'?4:3,BD=pl.bounds,cl=(x,z)=>[clamp(x,BD[0]+3,BD[1]-3),0,clamp(z,BD[2]+3,BD[3]-3)];
-  const near=(CFG.place==='rocinha'?[ROC_NPC[0],ROC_NPC[1],ROC_NPC[3],ROC_NPC[2]]:CFG.place==='laje'?[[-30,0,-2],[-12,0,-24],[10,0,-10]]:CFG.place==='barra'?[[-26,0,14],[30,0,-22],[-30,0,-14]]
-    :[cl(pp.x-50,pp.z-14),cl(pp.x+56,pp.z-26),cl(pp.x+30,pp.z+26),cl(pp.x-8,pp.z-58)]).slice(0,NN);
-  const HOME=[[-85,55,-55],[90,65,-75],[-35,48,-12],[15,95,-150]];
+  const near=(CFG.place==='rocinha'?[ROC_NPC[0],ROC_NPC[1],ROC_NPC[3],ROC_NPC[4]]:CFG.place==='laje'?[[-30,0,-2],[-12,0,-24],[10,0,-10]]:CFG.place==='barra'?[[-26,0,14],[30,0,-22],[-30,0,-14]]
+    :[cl(pp.x-50,pp.z-14),cl(pp.x+56,pp.z-26),cl(pp.x+30,pp.z+26),cl(pp.x-30,pp.z+30)]).slice(0,NN);
+  const HOME=[[-85,55,-55],[90,65,-75],[-8,72,6],[22,66,10]];   // 3º e 4º: pipas de quem está atrás, no alto, quase em cima do jogador
   near.forEach((s,i)=>{let p=V3(...s);
     const n={idx:i,pos:p,yaw:Math.PI*0,body:makePerson(['#e53935','#1e88e5','#fdd835','#43a047','#111111','#ffffff','#ff7043','#8e24aa','#00897b'][i%9],SKINS[i%SKINS.length]),line:LINES[i%LINES.length],wait:0,lvl:.25+Math.random()*.3,jerk:0,name:['Juninho','Biel','Lelê','Tico','Dudu','Paulinho','Kauã','Nego','Vitinho'][i]};
-    n.behind=p.z>pp.z+5;{const h=HOME[i%4],d=V3(pp.x+h[0]-p.x,pp.y+h[1]-p.y-1.4,pp.z+h[2]-p.z);n.home={th:clamp(Math.atan2(d.x,-d.z),-1.2,1.2),ph:clamp(Math.atan2(d.y,hyp(d.x,d.z)),.32,1),r:clamp(d.length(),70,190)};}n.style=n.behind?'costas':['perseguidor','surpresa','rasante','alto'][(i+((Math.random()*4)|0))%4];
+    n.behind=p.z>pp.z+5;{const h=HOME[i%4],d=V3(pp.x+h[0]-p.x,pp.y+h[1]-p.y-1.4,pp.z+h[2]-p.z);n.home={th:clamp(Math.atan2(d.x,-d.z),-1.2,1.2),ph:clamp(Math.atan2(d.y,hyp(d.x,d.z)),.32,1.15),r:clamp(d.length(),70,190)};}n.style=n.behind?'costas':['perseguidor','surpresa','rasante','alto'][(i+((Math.random()*4)|0))%4];
     n.body.g.position.copy(p);n.tag=document.createElement('div');n.tag.className='tag';n.tag.textContent=n.name;document.body.appendChild(n.tag);npcSpawnKite(n,true);npcs.push(n);});
   // uma pessoa na laje se o jogador não estiver lá
 }
@@ -1451,8 +1451,8 @@ function update(dt){
         if(kk.r>190){ai.mode='steer';ai.reel=1;}else ai.reel=0;
         {const vs=voadas.filter(v=>v.state==='voada'&&v.cutT>1.5&&v.pos.y>8&&!v.npcT);if(vs.length&&Math.random()<.55*DF().react+.2){const v=vs[(Math.random()*vs.length)|0];const d=v.pos.clone().sub(npcHand(n,V3(0,0,0)));if(d.length()<kk.maxR){v.npcT=n;ai.tv=v;ai.tth=clamp(Math.atan2(d.x,-d.z),-1.3,1.3);ai.tph=clamp(Math.atan2(d.y,hyp(d.x,d.z)),.15,1.2);ai.mode='steer';ai.t=rnd(2.5,4.5);setTimeout(()=>{if(v.npcT===n)v.npcT=null;},5000);}}}
         ai.hunt=0;const pkH=P.kite&&P.kite.state==='fly'&&P.kite.age>2.5;
-        const huP=DF().hunt||(CFG.diff==='f'?.25:.5),huMax=CFG.diff==='f'?1:CFG.diff==='d'?3:2,huN=npcs.filter(o=>o!==n&&o.ai&&o.ai.hunt).length;
-        if(pkH&&!ai.tv&&huN<huMax&&Math.random()<huP*(n.behind?1.6:1)*(ai.rev?1.7:1)){ai.rev=0;ai.hunt=1;ai.mode='steer';ai.t=rnd(4,7);ai.style=CFG.diff==='d'&&Math.random()<.5?['perseguidor','surpresa','rasante','alto','costas'][(Math.random()*5)|0]:(n.style||'perseguidor');AISTAT.hunts++;AISTAT.dir[aiDir(n)]++;ai.hp=ai.style==='costas'?rnd(.15,.4):rnd(.45,.85);
+        const huP=DF().hunt||(CFG.diff==='f'?.25:.5),huMax=CFG.diff==='f'?1:CFG.diff==='d'?4:2,huN=npcs.filter(o=>o!==n&&o.ai&&o.ai.hunt).length;
+        if(pkH&&!ai.tv&&huN<huMax&&Math.random()<huP*(n.behind?(CFG.diff==='d'?2.4:1.6):1)*(ai.rev?1.7:1)){ai.rev=0;ai.hunt=1;ai.mode='steer';ai.t=CFG.diff==='d'?rnd(6,10):rnd(4,7);ai.style=CFG.diff==='d'&&!n.behind&&Math.random()<.5?['perseguidor','surpresa','rasante','alto','costas'][(Math.random()*5)|0]:(n.style||'perseguidor');AISTAT.hunts++;AISTAT.dir[aiDir(n)]++;ai.hp=ai.style==='costas'?rnd(.15,.4):rnd(.45,.85);
           ai.h0=time;ai.t0=rnd(1,2.2);ai.side=Math.random()<.5?-1:1;ai.finta=ai.style==='surpresa'&&Math.random()<.6;ai.fez=0;
           if(!n.warnT||time-n.warnT>7){n.warnT=time;const dx=n.pos.x-P.pos.x,dz=n.pos.z-P.pos.z,fw=dx*Math.sin(P.yaw)-dz*Math.cos(P.yaw),lt=dx*Math.cos(P.yaw)+dz*Math.sin(P.yaw);
             vib([20,40,20]);}}
