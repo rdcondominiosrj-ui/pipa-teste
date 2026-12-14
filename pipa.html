@@ -1378,21 +1378,21 @@ function netCount(){return 1+Object.keys(NET.st).length;}
 function netRefresh(){if(!NET.on)return;const ns=[myCharKey()].concat(Object.values(NET.st).map(s=>s.c||'?'));netStatus(`Sala <b style="font-size:18px;letter-spacing:2px">${NET.code}</b> • ${netCount()} jogador${netCount()>1?'es':''} ${NET.host?'• passa o código pros amigos':''}`);}
 function netSend(o,except){const m=JSON.stringify(o);if(NET.host){for(const c of NET.conns)if(c.open&&c!==except)try{c.send(m)}catch(e){}}else if(NET.hostConn&&NET.hostConn.open)try{NET.hostConn.send(m)}catch(e){}}
 function netHost(){netLoad(()=>{const code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[(Math.random()*24)|0]).join('');netStatus('Criando sala...');
-  const peer=new Peer(NET_PREFIX+code);NET.peer=peer;
-  peer.on('open',()=>{NET.on=true;NET.host=true;NET.me=0;NET.code=code;netRefresh();$('netBtns').style.display='none';});
+  const peer=new Peer(NET_PREFIX+code);NET.peer=peer;vzBind(peer);
+  peer.on('open',()=>{NET.on=true;NET.host=true;NET.me=0;NET.code=code;netRefresh();vzRosterHost();$('netBtns').style.display='none';});
   peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();netHost();}else netStatus('❌ Erro: '+e.type);});
   peer.on('connection',c=>{c.on('open',()=>{const used=new Set([0,...NET.conns.map(x=>x.slot)]);let sl=1;while(used.has(sl))sl++;if(sl>9){c.send(JSON.stringify({t:'full'}));setTimeout(()=>c.close(),300);return;}
-      c.slot=sl;NET.conns.push(c);c.send(JSON.stringify({t:'hi',id:sl,place:CFG.place,time:CFG.time}));netRefresh();labelScreen('🌐 Entrou mais um jogador!',20,'#7fd3ff');});
+      c.slot=sl;NET.conns.push(c);c.send(JSON.stringify({t:'hi',id:sl,place:CFG.place,time:CFG.time}));netRefresh();labelScreen('🌐 Entrou mais um jogador!',20,'#7fd3ff');vzRosterHost();});
     c.on('data',d=>{let o;try{o=JSON.parse(d)}catch(e){return;}if(o.t==='s'){o.id=c.slot;netOnState(o);netSend(o,c);}});
-    c.on('close',()=>{NET.conns=NET.conns.filter(x=>x!==c);netBye(c.slot);netSend({t:'bye',id:c.slot});netRefresh();});});});}
+    c.on('close',()=>{NET.conns=NET.conns.filter(x=>x!==c);netBye(c.slot);netSend({t:'bye',id:c.slot});netRefresh();vzRosterHost();});});});}
 function netJoin(){const code=($('netCode').value||'').toUpperCase().trim();if(code.length!==4){netStatus('Digite o código de 4 letras.');return;}netLoad(()=>{netStatus('Conectando...');
-  const peer=new Peer();NET.peer=peer;peer.on('error',e=>netStatus(e.type==='peer-unavailable'?'❌ Sala não encontrada. Confere o código.':'❌ Erro: '+e.type));
+  const peer=new Peer();NET.peer=peer;vzBind(peer);peer.on('error',e=>netStatus(e.type==='peer-unavailable'?'❌ Sala não encontrada. Confere o código.':'❌ Erro: '+e.type));
   peer.on('open',()=>{const c=peer.connect(NET_PREFIX+code,{reliable:false});NET.hostConn=c;const to=setTimeout(()=>{if(!NET.on)netStatus('❌ Não conectou. Tenta de novo (Wi-Fi costuma funcionar melhor).');},12000);
     c.on('data',d=>{let o;try{o=JSON.parse(d)}catch(e){return;}
       if(o.t==='hi'){clearTimeout(to);NET.on=true;NET.host=false;NET.me=o.id;NET.code=code;CFG.place=o.place;CFG.time=o.time;try{buildOpts();}catch(e){}$('netBtns').style.display='none';netRefresh();netStatus($('netSt').innerHTML+'<br>Lugar: <b>'+o.place+'</b> (o dono da sala escolhe)');}
       else if(o.t==='full')netStatus('❌ Sala cheia (10 jogadores).');
-      else if(o.t==='s')netOnState(o);else if(o.t==='bye')netBye(o.id);else if(o.t==='cut')netApplyCut(o);});
-    c.on('close',()=>{netStatus('❌ A sala fechou.');for(const id in NET.st)netBye(+id);NET.on=false;$('netBtns').style.display='flex';});});});}
+      else if(o.t==='s')netOnState(o);else if(o.t==='bye')netBye(o.id);else if(o.t==='cut')netApplyCut(o);else if(o.t==='vr')vzRoster(o.l);});
+    c.on('close',()=>{netStatus('❌ A sala fechou.');vzStop();for(const id in NET.st)netBye(+id);NET.on=false;$('netBtns').style.display='flex';});});});}
 function netBye(id){const s=NET.st[id];if(!s)return;delete NET.st[id];const n=s.pl;if(n){scene.remove(n.body.g);if(n.kite&&n.kite.state==='fly')disposeKite(n.kite);n.tag.remove();npcs=npcs.filter(x=>x!==n);}netRefresh();}
 function netOnState(o){if(o.id===NET.me)return;let s=NET.st[o.id];if(!s){s=NET.st[o.id]={};netRefresh();}Object.assign(s,o);s.at=performance.now();
   if(!s.pl){window.__nextChar=CH_SCALE[o.c]?o.c:null;const n={idx:o.id,remote:true,netId:o.id,pos:V3(...o.p),yaw:o.y||0,body:makePerson('#1e88e5',SKINS[o.id%SKINS.length]),line:'#ffffff',wait:0,jerk:0,name:(o.nm||'Jogador')+' '+(o.id+1),cutSeq:-1};
@@ -1411,6 +1411,107 @@ const CHARS_N={timmy:'Timinho',granny:'Vó Zezé',mousey:'Ratinho',vegas:'Elvis'
 function netCut(lo,win,pt){const idOf=k=>k===P.kite?NET.me:k.netId;const o={t:'cut',v:idOf(lo),vs:lo.seq,b:idOf(win),pt:[pt.x,pt.y,pt.z]};netSend(o);netApplyCut(o);}
 function netApplyCut(o){const kOf=id=>id===NET.me?P.kite:(NET.st[id]&&NET.st[id].pl&&NET.st[id].pl.kite);const lo=kOf(o.v),win=kOf(o.b);if(!lo||lo.state!=='fly')return;if(lo!==P.kite&&lo.seq!==o.vs)return;cutKite(lo,win||lo,V3(...o.pt));}
 $('netHost').onclick=()=>{initAudio&&initAudio();netHost();};$('netJoin').onclick=()=>{initAudio&&initAudio();netJoin();};
+/* ================= VOZ EM GRUPO (até 10): cada celular fala direto com cada um dos outros (WebRTC pelo PeerJS) =================
+   Microfone desligado ao entrar: o jogo só pede o microfone quando a pessoa toca no 🎤. Desligado = nenhum áudio sai
+   (o envio fica vazio). Toque = liga/desliga; segurar = aperta-pra-falar. A partida continua indo pelo dono da sala como antes. */
+const VZ={peer:null,me:-1,roster:{},calls:{},mic:null,micOn:false,silent:null,actx:null,open:false,idleT:0,lastRoster:''};
+const VZ_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function vzCtx(){if(!VZ.actx){try{VZ.actx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}if(VZ.actx&&VZ.actx.state==='suspended')VZ.actx.resume().catch(()=>{});return VZ.actx;}
+/* trilha muda, só para abrir a ligação; logo depois o envio é esvaziado (nada é transmitido até ligar o microfone) */
+function vzSilent(){if(VZ.silent&&VZ.silent.getAudioTracks()[0].readyState==='live')return VZ.silent;const a=vzCtx();
+  if(a&&a.createMediaStreamDestination){const d=a.createMediaStreamDestination();VZ.silent=d.stream;}else VZ.silent=new MediaStream();return VZ.silent;}
+function vzName(sl){const s=NET.st[sl];if(sl===NET.me)return 'Você';const r=VZ.roster[sl];return (r&&r.n)||(s&&s.nm?s.nm+' '+(sl+1):'Jogador '+(sl+1));}
+function vzMsg(t){const e=$('vzMsg');if(!e)return;e.textContent=t;e.style.opacity=1;clearTimeout(VZ.msgT);VZ.msgT=setTimeout(()=>e.style.opacity=0,2200);}
+function vzBind(peer){VZ.peer=peer;peer.on('call',call=>{const sl=Object.keys(VZ.roster).find(k=>VZ.roster[k].p===call.peer);if(sl===undefined){call.close();return;}
+  const old=VZ.calls[sl];if(old&&old.call&&old.call!==call)vzDrop(+sl,false);   /* religação: mantém volume e silenciar */call.answer(vzSilent());vzWire(+sl,call);});}
+/* dono da sala: manda a lista (lugar → id do PeerJS + nome) para todos, a cada entrada/saída e a cada 2 s (o canal da partida não garante entrega) */
+function vzRosterHost(){if(!NET.on||!NET.host||!NET.peer)return;const l=[[0,NET.peer.id,(CHARS_N[myCharKey()]||'Eu')+' 1']];
+  for(const c of NET.conns)if(c.open&&c.slot)l.push([c.slot,c.peer,(NET.st[c.slot]&&NET.st[c.slot].nm?NET.st[c.slot].nm:'Jogador')+' '+(c.slot+1)]);
+  netSend({t:'vr',l});vzRoster(l);}
+function vzRoster(l){const me=NET.me,novo={};for(const [sl,p,n] of l)novo[sl]={p,n};
+  const sig=JSON.stringify(l.map(x=>x[0]));const first=VZ.lastRoster==='';
+  if(sig!==VZ.lastRoster){for(const k in novo)if(!VZ.roster[k]&&+k!==me&&!first)vzMsg('🔊 '+novo[k].n+' entrou');for(const k in VZ.roster)if(!novo[k]&&+k!==me){vzMsg('🔇 '+VZ.roster[k].n+' saiu');vzDrop(+k,true);}VZ.lastRoster=sig;}
+  VZ.roster=novo;VZ.me=me;vzLinks();vzPanel();}
+/* quem tem o número menor liga para quem tem o maior: nunca duas ligações para o mesmo par */
+function vzLinks(){if(!VZ.peer||VZ.peer.destroyed||!NET.on)return;const now=performance.now();
+  for(const k in VZ.roster){const sl=+k;if(sl===NET.me)continue;const c=VZ.calls[sl];
+    if(c&&c.call&&c.call.open)continue;if(c&&c.pending&&now-c.t0<9000)continue;if(sl<NET.me)continue;
+    if(c&&c.tries>=6&&now-c.t0<30000)continue;
+    const tries=c?(c.tries||0)+1:1;if(c)vzDrop(sl,false);
+    try{const call=VZ.peer.call(VZ.roster[k].p,vzSilent());if(call){vzWire(sl,call);VZ.calls[sl].tries=tries;}}catch(e){}}}
+function vzWire(sl,call){const c=VZ.calls[sl]=Object.assign(VZ.calls[sl]||{vol:1,muted:false},{call,pending:true,t0:performance.now(),tries:(VZ.calls[sl]&&VZ.calls[sl].tries)||0});
+  call.on('stream',rs=>{c.pending=false;vzPlay(sl,rs);vzSend(c);vzPanel();});
+  call.on('close',()=>{if(VZ.calls[sl]===c){vzStopAudio(c);c.call=null;c.pending=false;vzPanel();}});
+  call.on('error',()=>{if(VZ.calls[sl]===c){vzStopAudio(c);c.call=null;c.pending=false;}});
+  const pc=call.peerConnection;if(pc)pc.addEventListener('iceconnectionstatechange',()=>{const st=pc.iceConnectionState;clearTimeout(c.dT);if(st==='failed'||st==='closed'){try{call.close()}catch(e){}}else if(st==='disconnected')c.dT=setTimeout(()=>{if(pc.iceConnectionState==='disconnected')try{call.close()}catch(e){}},8000);});
+  setTimeout(()=>vzSend(c),50);}
+/* envio: com o microfone desligado o envio fica VAZIO (replaceTrack(null)): nenhum som sai do celular */
+function vzSend(c){const pc=c&&c.call&&c.call.peerConnection;if(!pc)return;const t=VZ.micOn&&VZ.mic?VZ.mic.getAudioTracks()[0]:null;
+  for(const s of pc.getSenders())if(!s.track||s.track.kind==='audio'){if(s.track!==t)s.replaceTrack(t).catch(()=>{});
+    /* voz basta com ~20 kbps por pessoa: com 10 na sala o celular manda no máximo ~0,2 Mbps */
+    if(!c.cap){try{const p=s.getParameters();if(p.encodings&&p.encodings[0]){p.encodings[0].maxBitrate=20000;s.setParameters(p).then(()=>{c.cap=1}).catch(()=>{});}}catch(e){}}}}
+function vzPlay(sl,rs){const c=VZ.calls[sl];vzStopAudio(c);const el=document.createElement('audio');el.autoplay=true;el.setAttribute('playsinline','');el.srcObject=rs;el.style.display='none';document.body.appendChild(el);c.el=el;
+  const a=vzCtx();if(a){try{const src=a.createMediaStreamSource(rs);const an=a.createAnalyser();an.fftSize=512;src.connect(an);c.an=an;c.buf=new Float32Array(an.fftSize);
+      if(VZ_IOS){const g=a.createGain();src.connect(g).connect(a.destination);c.g=g;el.muted=true;}}catch(e){}}
+  vzVol(sl);const p=el.play();if(p&&p.catch)p.catch(()=>{VZ.needTap=true;});}
+function vzStopAudio(c){if(!c)return;if(c.el){try{c.el.srcObject=null;c.el.remove()}catch(e){}c.el=null;}if(c.g){try{c.g.disconnect()}catch(e){}c.g=null;}c.an=null;c.lv=0;}
+function vzDrop(sl,forget){const c=VZ.calls[sl];if(!c)return;vzStopAudio(c);if(c.call)try{c.call.close()}catch(e){}c.call=null;if(forget)delete VZ.calls[sl];vzPanel();}
+function vzVol(sl){const c=VZ.calls[sl];if(!c)return;const v=c.muted?0:c.vol;if(c.g)c.g.gain.value=v;else if(c.el){c.el.volume=Math.min(1,v);c.el.muted=v<=0;}}
+async function vzMic(on){if(on===VZ.micOn&&(!on||VZ.mic))return;
+  if(on){if(!VZ.mic||VZ.mic.getAudioTracks()[0].readyState!=='live'){
+      if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){vzMsg('❌ Este navegador não libera microfone');return;}
+      try{VZ.mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});}
+      catch(e){VZ.mic=null;vzMsg(e&&e.name==='NotAllowedError'?'❌ Microfone bloqueado: libere nas configurações do navegador':'❌ Não achei o microfone');vzBtn();return;}
+      try{const a=vzCtx();const src=a.createMediaStreamSource(VZ.mic);const an=a.createAnalyser();an.fftSize=512;src.connect(an);VZ.myAn=an;VZ.myBuf=new Float32Array(512);}catch(e){}
+      try{if(typeof AC!=='undefined'&&AC&&AC.state==='suspended')AC.resume();}catch(e){}}
+    VZ.mic.getAudioTracks()[0].enabled=true;}
+  else if(VZ.mic)VZ.mic.getAudioTracks()[0].enabled=false;
+  VZ.micOn=on;VZ.idleT=0;for(const k in VZ.calls)vzSend(VZ.calls[k]);vzBtn();}
+function vzRelease(){if(VZ.mic){for(const t of VZ.mic.getTracks())t.stop();VZ.mic=null;VZ.myAn=null;}VZ.micOn=false;for(const k in VZ.calls)vzSend(VZ.calls[k]);vzBtn();}
+function vzStop(){vzRelease();for(const k in VZ.calls)vzDrop(+k,true);VZ.roster={};VZ.lastRoster='';VZ.open=false;vzPanel();vzBtn();}
+function vzLevel(an,buf){if(!an)return 0;an.getFloatTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];return Math.sqrt(s/buf.length);}
+/* a cada 0,12 s: quem está falando (o nome acende), religa quem caiu, solta o microfone parado há 20 s */
+setInterval(()=>{const bar=$('vz');if(!bar)return;const show=NET.on&&!$('hud').classList.contains('hidden');bar.style.display=show?'flex':'none';if(!NET.on){if(VZ.lastRoster!=='')vzStop();return;}
+  for(const k in VZ.calls){const c=VZ.calls[k];const lv=vzLevel(c.an,c.buf);c.lv=Math.max(lv,(c.lv||0)*.6);const on=c.lv>.012&&!c.muted;if(on!==!!c.spk){c.spk=on;vzMark(+k,on);}}
+  const my=VZ.micOn?vzLevel(VZ.myAn,VZ.myBuf):0;VZ.myLv=Math.max(my,(VZ.myLv||0)*.6);$('vzMic').classList.toggle('spk',VZ.micOn&&VZ.myLv>.012);
+  if(!VZ.micOn&&VZ.mic){VZ.idleT+=.12;if(VZ.idleT>20)vzRelease();}
+  VZ.tick=(VZ.tick||0)+1;if(VZ.tick%17===0){if(NET.host)vzRosterHost();vzLinks();}if(VZ.tick%8===0&&VZ.open)vzPanel();},120);
+function vzMark(sl,on){const s=NET.st[sl],n=s&&s.pl;if(n&&n.tag){n.tag.classList.toggle('vzSpk',on);}const r=document.querySelector('#vzList [data-sl="'+sl+'"]');if(r)r.classList.toggle('spk',on);}
+function vzBtn(){const b=$('vzMic');if(!b)return;b.classList.toggle('on',VZ.micOn);b.textContent=VZ.micOn?'🎙️':'🎤';b.title=VZ.micOn?'Microfone ligado':'Microfone desligado';}
+function vzPanel(){const L=$('vzList');if(!L)return;$('vzCnt').textContent=Object.keys(VZ.roster).length||'';L.style.display=VZ.open?'block':'none';if(!VZ.open)return;
+  let h='';for(const k of Object.keys(VZ.roster).sort((a,b)=>a-b)){const sl=+k;if(sl===NET.me){h+=`<div class="vzR"><b>Você</b><span class="vzS">${VZ.micOn?'🎙️ ligado':'🎤 desligado'}</span></div>`;continue;}
+    const c=VZ.calls[sl]||{vol:1,muted:false};const st=c.call&&!c.pending?'':'<span class="vzS">conectando…</span>';
+    h+=`<div class="vzR${c.spk?' spk':''}" data-sl="${sl}"><b>${vzName(sl).replace(/</g,'')}</b>${st}<input type="range" min="0" max="150" value="${Math.round((c.vol||1)*100)}" data-v="${sl}"><button data-m="${sl}">${c.muted?'🔇':'🔊'}</button></div>`;}
+  if(L.__h!==h){L.innerHTML=h;L.__h=h;}}
+(function(){const st=document.createElement('style');st.textContent=`
+#vz{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(50% - 125px);z-index:6;display:none;flex-direction:row;gap:8px;align-items:flex-start}
+#vzCol{display:flex;flex-direction:column;gap:8px}
+#vzCol>button{width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(0,0,0,.45);color:#fff;font-size:20px;padding:0;touch-action:none;position:relative;-webkit-user-select:none;user-select:none}
+#vzMic.on{background:rgba(46,204,113,.85);border-color:#fff}#vzMic.spk{box-shadow:0 0 0 4px rgba(125,255,138,.7)}
+#vzCnt{position:absolute;right:-4px;top:-4px;background:#1e88e5;color:#fff;font:800 10px system-ui;border-radius:9px;padding:1px 5px}
+#vzList{display:none;background:rgba(0,0,0,.72);border-radius:12px;padding:6px 8px;color:#fff;font:700 12px system-ui;max-height:46vh;overflow:auto;min-width:200px;max-width:min(72vw,300px)}
+.vzR{display:flex;align-items:center;gap:6px;padding:4px 2px;border-bottom:1px solid rgba(255,255,255,.12)}.vzR:last-child{border:0}
+.vzR b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}.vzR.spk b{color:#7dff8a}.vzR.spk b::before{content:'🔊 '}
+.vzS{font-weight:600;opacity:.75;font-size:11px}.vzR input{width:70px}.vzR button{background:none;border:0;font-size:16px;padding:0 2px}
+#vzMsg{position:fixed;left:max(10px,env(safe-area-inset-left));top:calc(50% - 157px);z-index:6;color:#fff;font:800 12px system-ui;background:rgba(0,0,0,.55);padding:4px 9px;border-radius:9px;pointer-events:none;opacity:0;transition:opacity .4s;white-space:nowrap}
+.tag.vzSpk{color:#7dff8a!important}.tag.vzSpk::before{content:'🔊 '}`;document.head.appendChild(st);
+  const d=document.createElement('div');d.id='vz';d.innerHTML='<div id="vzCol"><button id="vzMic" title="Microfone desligado">🎤</button><button id="vzPeople" title="Quem está na sala">👥<span id="vzCnt"></span></button></div><div id="vzList"></div>';document.body.appendChild(d);
+  const m=document.createElement('div');m.id='vzMsg';document.body.appendChild(m);
+  const b=$('vzMic');let t0=0,was=false;
+  b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();t0=performance.now();was=VZ.micOn;vzCtx();if(!was)vzMic(true);});
+  const up=e=>{if(!t0)return;e.preventDefault();e.stopPropagation();const held=performance.now()-t0;t0=0;if(was&&held<400)vzMic(false);else if(!was&&held>=400)vzMic(false);};
+  b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('contextmenu',e=>e.preventDefault());
+  $('vzPeople').addEventListener('click',e=>{e.stopPropagation();VZ.open=!VZ.open;vzCtx();for(const k in VZ.calls){const c=VZ.calls[k];if(c.el&&c.el.paused)c.el.play().catch(()=>{});}vzPanel();});
+  for(const ev of['pointerdown','touchstart','mousedown'])d.addEventListener(ev,e=>e.stopPropagation());
+  $('vzList').addEventListener('input',e=>{const sl=e.target.dataset.v;if(sl===undefined)return;const c=VZ.calls[sl]||(VZ.calls[sl]={vol:1,muted:false});c.vol=e.target.value/100;vzVol(+sl);});
+  $('vzList').addEventListener('click',e=>{const sl=e.target.dataset.m;if(sl===undefined)return;const c=VZ.calls[sl]||(VZ.calls[sl]={vol:1,muted:false});c.muted=!c.muted;vzVol(+sl);if(c.muted)vzMark(+sl,false);vzPanel();});
+  /* iPhone/Android só tocam áudio depois de um toque: qualquer toque religa o som das ligações */
+  addEventListener('pointerdown',()=>{if(!VZ.needTap)return;VZ.needTap=false;vzCtx();for(const k in VZ.calls){const c=VZ.calls[k];if(c.el)c.el.play().catch(()=>{});}},{capture:true});
+})();
+/* quem fecha a página ou volta pra Rua sai na hora da sala (sem esperar a conexão cair sozinha) */
+addEventListener('pagehide',()=>{try{vzStop();if(NET.peer&&!NET.peer.destroyed)NET.peer.destroy();}catch(e){}});
+window.__VZ=VZ;window.__vz={VZ,NET,vzMic,vzVol};
+
 
 // ================= HUD / menu =================
 function show(id){['menu','lost','over'].forEach(o=>$(o).classList.toggle('hidden',o!==id));$('hud').classList.toggle('hidden',id==='menu');$('joy').classList.toggle('hidden',!(id===null));$('btns').classList.toggle('hidden',!(id===null));if(id)$('relo').classList.add('hidden');}
