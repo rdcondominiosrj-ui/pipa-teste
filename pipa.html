@@ -419,19 +419,36 @@ function panoTint(){if(window.__rocPano&&!PANOS.includes(window.__rocPano))PANOS
 function setPlace(pl){const roc=pl==='rocinha';townOn=pl!=='praia'&&!roc;rocinha.visible=roc;ground.visible=!roc;SG.visible=!roc;const vil=pl==='barra';HS=1;hills.visible=townOn&&pl!=='campo';panoOn(campoPano,pl==='campo');panoOn(praiaPano,pl==='praia');if(window.__rocPano)panoOn(window.__rocPano,roc);moonPath.visible=!townOn;for(const o of town)o.visible=townOn&&!vil;for(const o of hills.userData.fav||[])o.visible=!vil;if(typeof village!=='undefined')village.visible=vil;beach.visible=!townOn&&!roc;if(roc){moonPath.visible=false;applyTime('dia');skyU.top.value.set('#3f72b6');skyU.hor.value.set('#4a7bbd');if(scene.fog){scene.fog.color.set('#9cbfe0');scene.fog.near=200;scene.fog.far=2500;}}else applyTime(CFG.time);panoTint();}
 
 // ================= ribbon (linha / rabiola) =================
+const KV_BV=Array.from({length:12},()=>new T.Vector3());
 class Bows{
   constructor(n){this.n=n;const g=new T.BufferGeometry();this.pos=new Float32Array(n*12*3);this.col=new Float32Array(n*12*3);g.setAttribute('position',new T.BufferAttribute(this.pos,3));g.setAttribute('color',new T.BufferAttribute(this.col,3));
     const idx=[];for(let i=0;i<n*2;i++){const a=i*6;idx.push(a,a+1,a+3,a,a+3,a+2,a+2,a+3,a+5,a+2,a+5,a+4);}g.setIndex(idx);this.g=g;this.mesh=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));this.mesh.frustumCulled=false;scene.add(this.mesh);}
-  colors(c1,c2){for(let i=0;i<this.n;i++){const c=i%2?c1:c2;for(let v=0;v<12;v++)this.col.set([c.r,c.g,c.b],(i*12+v)*3);}this.g.attributes.color.needsUpdate=true;}
-  update(nodes,s,flut){const cp=camera.position,tg=new T.Vector3(),tc=new T.Vector3(),sd=new T.Vector3(),d=new T.Vector3(),wv=new T.Vector3(),q=new T.Vector3();const t=performance.now()/1000;const NK=Math.min(4,nodes.length-3),step=Math.max(1,(nodes.length-NK)/this.n);
-    for(let i=0;i<this.n;i++){const j=Math.min(nodes.length-2,NK+Math.floor(i*step)),hj=((Math.sin(i*78.233+flut)*12543.17)%1+1)%1,p=wv.copy(nodes[j].p).lerp(nodes[j+1].p,hj).clone();tg.subVectors(nodes[j+1].p,nodes[j-1>=0?j-1:0].p).normalize();tc.subVectors(cp,p);sd.crossVectors(tg,tc).normalize();
-      const h=((Math.sin(i*12.9898+flut*3.1)*43758.5453)%1+1)%1,L=(.75+.75*h)*s;
-      for(let side=0;side<2;side++){const sg=side?1:-1,ph=t*(10+5*h)+i*1.7+flut+sg*1.9,a=.04+.16*h+.2*(.5+.5*Math.sin(ph));d.copy(tg).multiplyScalar(Math.cos(a)).addScaledVector(sd,sg*Math.sin(a)).normalize();
-        const va=.8+.4*VENTO.turb+VENTO.g,tw=.35+.65*Math.abs(Math.cos(ph*.7));wv.crossVectors(d,tc).normalize().multiplyScalar(.024*tw*s);const wob=Math.sin(ph*1.3+1.2)*.16*s*sg*va,wobM=Math.sin(ph*1.3+.35)*.07*s*sg*va;
-        const o=(i*12+side*6)*3;q.copy(p).sub(wv);this.pos.set([q.x,q.y,q.z],o);q.copy(p).add(wv);this.pos.set([q.x,q.y,q.z],o+3);
-        q.copy(p).addScaledVector(d,L*.5).addScaledVector(sd,wobM).addScaledVector(wv,-.8);this.pos.set([q.x,q.y,q.z],o+6);q.copy(p).addScaledVector(d,L*.5).addScaledVector(sd,wobM).addScaledVector(wv,.8);this.pos.set([q.x,q.y,q.z],o+9);
-        q.copy(p).addScaledVector(d,L).addScaledVector(sd,wob).addScaledVector(wv,-.45);this.pos.set([q.x,q.y,q.z],o+12);q.copy(p).addScaledVector(d,L).addScaledVector(sd,wob).addScaledVector(wv,.45);this.pos.set([q.x,q.y,q.z],o+15);}}
-    this.g.attributes.position.needsUpdate=true;}
+  colors(c1,c2){this.cb=new Float32Array(this.n*3);for(let i=0;i<this.n;i++){const c=i%2?c1:c2;this.cb.set([c.r,c.g,c.b],i*3);for(let v=0;v<12;v++)this.col.set([c.r,c.g,c.b],(i*12+v)*3);}this.g.attributes.color.needsUpdate=true;}
+  // cada fita: ponta com posição e velocidade próprias; uma mola leva a ponta para a direção do vento/rabiola,
+  // a inércia faz ela atrasar nas viradas e chicotear nos puxões; tremula mais com vento e velocidade
+  update(nodes,s,flut){const B=this,V=KV_BV,cp=camera.position,now=performance.now()/1000,dt=Math.min(.05,Math.max(.001,now-(B.tl||now-.016)));B.tl=now;
+    if(!B.st)B.st=new Float32Array(B.n*12);const st=B.st,NK=Math.min(4,nodes.length-3),step=Math.max(1,(nodes.length-NK)/B.n);
+    const p=V[0],tg=V[1],tc=V[2],sd=V[3],dR=V[4],T0=V[5],e1=V[6],e2=V[7],q=V[8],w=V[9],dv=V[10],m=V[11];
+    if(B.lp){const sp=B.lp.distanceTo(nodes[0].p)/dt;B.spd+=(Math.min(60,sp)-B.spd)*Math.min(1,dt*4);if(sp*dt>8*s)B.init=false;B.lp.copy(nodes[0].p);}else{B.lp=nodes[0].p.clone();B.spd=0;}
+    const va=.8+.4*VENTO.turb+VENTO.g,ag=1+B.spd*.035,dmp=Math.exp(-4.2*dt);
+    for(let i=0;i<B.n;i++){const j=Math.min(nodes.length-2,NK+Math.floor(i*step)),hj=((Math.sin(i*78.233+flut)*12543.17)%1+1)%1;p.copy(nodes[j].p).lerp(nodes[j+1].p,hj);
+      tg.subVectors(nodes[j+1].p,nodes[j-1>=0?j-1:0].p).normalize();tc.subVectors(cp,p);sd.crossVectors(tg,tc).normalize();
+      const h=((Math.sin(i*12.9898+flut*3.1)*43758.5453)%1+1)%1,L=(.75+.75*h)*s,cb=B.cb;
+      for(let side=0;side<2;side++){const sg=side?1:-1,o=(i*2+side)*6,ph=now*(9+6*h)+i*1.7+flut+sg*1.9,a0=.05+.15*h;
+        dR.copy(tg).multiplyScalar(Math.cos(a0)).addScaledVector(sd,sg*Math.sin(a0));T0.copy(p).addScaledVector(dR,L);
+        if(!B.init){st[o]=T0.x;st[o+1]=T0.y;st[o+2]=T0.z;st[o+3]=st[o+4]=st[o+5]=0;}
+        q.set(st[o],st[o+1],st[o+2]);dv.set(st[o+3],st[o+4],st[o+5]);
+        const F=18*L*va*ag;dv.addScaledVector(m.subVectors(T0,q),55*dt).addScaledVector(sd,Math.sin(ph)*F*dt).addScaledVector(e1.crossVectors(tg,sd),Math.cos(ph*1.31+.7)*F*.6*dt).multiplyScalar(dmp);
+        q.addScaledVector(dv,dt);m.subVectors(q,p);const ml=m.length()||1;q.copy(p).addScaledVector(m,L/ml);
+        st[o]=q.x;st[o+1]=q.y;st[o+2]=q.z;st[o+3]=dv.x;st[o+4]=dv.y;st[o+5]=dv.z;
+        // fita: nó (preso), meio (curva) e ponta; largura torce ao longo da fita (o plástico vira e mostra a borda)
+        m.subVectors(q,p).multiplyScalar(1/L);e1.crossVectors(m,tc).normalize();e2.crossVectors(m,e1).normalize();const tw=Math.sin(ph*.55+i)*1.5,ww=.026*s;
+        B._put(p,1,0,(i*12+side*6)*3,i,0,ww);T0.copy(p).lerp(q,.5).addScaledVector(dv,-.035).addScaledVector(sd,Math.sin(ph*1.3+.35)*.05*s*va*ag);B._put(T0,.85,tw*.55,(i*12+side*6+2)*3,i,1,ww);B._put(q,.5,tw,(i*12+side*6+4)*3,i,1,ww);}}
+    B.init=true;B.g.attributes.position.needsUpdate=true;B.g.attributes.color.needsUpdate=true;}
+  // um par de vértices da fita (largura girada pelo ângulo de torção) + brilho do plástico conforme a face vira para a câmera
+  _put(pt,wf,ang,k,i,f,ww){const e1=KV_BV[6],e2=KV_BV[7],w=KV_BV[9],cb=this.cb,P=this.pos,C=this.col;w.copy(e1).multiplyScalar(Math.cos(ang)).addScaledVector(e2,Math.sin(ang)).multiplyScalar(ww*wf);
+    P[k]=pt.x-w.x;P[k+1]=pt.y-w.y;P[k+2]=pt.z-w.z;P[k+3]=pt.x+w.x;P[k+4]=pt.y+w.y;P[k+5]=pt.z+w.z;
+    const c=Math.abs(Math.cos(ang)),g=Math.pow(c,12)*f,l=.5+.5*c+.45*g;for(let u=0;u<6;u+=3){C[k+u]=Math.min(1,cb[i*3]*l+.18*g);C[k+u+1]=Math.min(1,cb[i*3+1]*l+.18*g);C[k+u+2]=Math.min(1,cb[i*3+2]*l+.18*g);}}
   remove(){scene.remove(this.mesh);this.g.dispose();}
 }
 class Strands{
@@ -466,7 +483,7 @@ function kitePath(c,type,S){c.beginPath();
 function kiteTexture(k){const c=document.createElement('canvas');c.width=256;c.height=320;const x=c.getContext('2d');const S=112;x.translate(128,170);
   const[a,b,d]=k.col,Rr=1.6*S;const tri=(p,q,r,col)=>{x.fillStyle=col;x.beginPath();x.moveTo(...p);x.lineTo(...q);x.lineTo(...r);x.closePath();x.fill();};
   x.save();kitePath(x,k.type,S);x.clip();x.fillStyle=a;x.fillRect(-Rr,-Rr,2*Rr,2*Rr);
-  if(k.type==='raia'){
+  if(k.design>=8)kvPattern(x,k,S,Rr);else if(k.type==='raia'){
     switch(k.design%6){
       case 0:x.fillStyle=b;x.fillRect(0,-Rr,Rr,2*Rr);break;
       case 1:{const cs=[a,b,d,'#ffffff',b,d];for(let i=0;i<8;i++){x.strokeStyle=cs[i%cs.length];x.lineWidth=S*.17;x.beginPath();const y=-1.15*S+i*S*.19;x.moveTo(-1.1*S,y+1.1*S);x.lineTo(0,y);x.lineTo(1.1*S,y+1.1*S);x.stroke();}break;}
@@ -495,26 +512,107 @@ function kiteTexture(k){const c=document.createElement('canvas');c.width=256;c.h
         x.strokeStyle='#0d0d1a';x.lineWidth=S*.09;x.beginPath();x.moveTo(-.95*S,-.8*S);x.lineTo(.95*S,-.8*S);x.lineTo(.86*S,.2*S);x.lineTo(0,1.12*S);x.lineTo(-.86*S,.2*S);x.closePath();x.stroke();break;}
       default:x.fillStyle=b;x.fillRect(0,-Rr,Rr,2*Rr);x.fillStyle=d;x.fillRect(-S*.12,-Rr,S*.24,2*Rr);x.fillRect(-Rr,-.78*S,2*Rr,S*.18);}
   }
-  const g=x.createRadialGradient(0,-.2*S,0,0,-.2*S,1.4*S);g.addColorStop(0,'rgba(255,255,240,.22)');g.addColorStop(1,'rgba(0,0,0,.22)');x.fillStyle=g;x.fillRect(-2*S,-2*S,4*S,4*S);
-  x.restore();kitePath(x,k.type,S);x.strokeStyle='rgba(0,0,0,.6)';x.lineWidth=2.5;x.stroke();
-  x.lineCap='round';x.strokeStyle='#d8c8a0';x.lineWidth=3.2;x.beginPath();
+  {// papel: manchas leves de cor, fibras e emendas coladas (sempre iguais para o mesmo desenho)
+    const r=kvRng(k.design*977+k.col.join('').length*31+(k.type==='raia'?5:0));
+    for(let i=0;i<26;i++){const px=(r()-.5)*2.2*S,py=(r()-.5)*2.6*S,rr=(.15+r()*.4)*S,gg=x.createRadialGradient(px,py,0,px,py,rr),v=r()<.5;gg.addColorStop(0,v?'rgba(255,255,245,.07)':'rgba(40,25,10,.07)');gg.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=gg;x.fillRect(px-rr,py-rr,2*rr,2*rr);}
+    x.lineWidth=1;for(let i=0;i<90;i++){const px=(r()-.5)*2.2*S,py=(r()-.5)*2.6*S,an=r()*PI,l=3+r()*9;x.strokeStyle=r()<.5?'rgba(255,255,255,.07)':'rgba(0,0,0,.06)';x.beginPath();x.moveTo(px,py);x.lineTo(px+Math.cos(an)*l,py+Math.sin(an)*l);x.stroke();}
+    for(let i=0;i<2;i++){const yy=(r()-.5)*1.4*S;x.fillStyle='rgba(0,0,0,.07)';x.fillRect(-Rr,yy,2*Rr,4);x.fillStyle='rgba(255,255,255,.08)';x.fillRect(-Rr,yy+4,2*Rr,1);}}
+  const g=x.createRadialGradient(0,-.2*S,0,0,-.2*S,1.4*S);g.addColorStop(0,'rgba(255,255,240,.1)');g.addColorStop(1,'rgba(0,0,0,.1)');x.fillStyle=g;x.fillRect(-2*S,-2*S,4*S,4*S);
+  // sombra das varetas vista através do papel (a vareta em si agora é 3D)
+  x.lineCap='round';x.strokeStyle='rgba(70,45,15,.22)';x.lineWidth=5;x.beginPath();
   if(k.type==='raia'){x.moveTo(0,-1.12*S);x.lineTo(0,1.12*S);x.moveTo(-.97*S,0);x.lineTo(.97*S,0);}
-  else{x.moveTo(0,-1.3*S);x.lineTo(0,1.08*S);x.moveTo(-.95*S,-.8*S);x.lineTo(.95*S,-.8*S);}x.stroke();
-  if(k.type!=='raia'){x.strokeStyle='rgba(255,255,255,.7)';x.lineWidth=2;x.beginPath();x.moveTo(-.95*S,-.8*S);x.lineTo(0,-1.28*S);x.lineTo(.95*S,-.8*S);x.stroke();}
+  else{x.moveTo(0,-.8*S);x.lineTo(0,1.08*S);x.moveTo(-.95*S,-.8*S);x.lineTo(.95*S,-.8*S);}x.stroke();
+  x.restore();
+  // bainha: o papel dobrado sobre a linha da borda + a própria linha
+  kitePath(x,k.type,S);x.strokeStyle='rgba(0,0,0,.18)';x.lineWidth=12;x.stroke();x.strokeStyle='rgba(255,255,255,.12)';x.lineWidth=7;x.stroke();x.strokeStyle='rgba(25,18,10,.6)';x.lineWidth=1.6;x.stroke();
   const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.anisotropy=8;return t}
-const kiteGeo=(()=>{const g=new T.PlaneGeometry(2,2.5,12,4),p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i);p.setZ(i,-.28*x*x);}g.computeVertexNormals();return g})();
+// ================= PIPA REALISTA (só aparência: física, colisão, rabiola e linha não usam nada daqui) =================
+// Ponto do desenho (unidades S do canvas 256x320) -> plano da pipa (mesmo mapeamento UV da pipa antiga)
+const kvP=(cx,cy)=>[.875*cx,-.875*cy-.078],kvBow=x=>-.28*x*x;
+const KV_OUT={pipa:[[-.95,-.8],[.95,-.8],[.86,.2],[0,1.12],[-.86,.2]],raia:[[0,-1.15],[1,0],[0,1.15],[-1,0]]};
+const KV_STK={pipa:[[[0,-.9],[0,1.08]],[[-.95,-.8],[.95,-.8]]],raia:[[[0,-1.12],[0,1.12]],[[-.97,0],[.97,0]]]};
+function kvRng(a){return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function kvDS(x,y,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1)));return Math.hypot(x-a[0]-t*dx,y-a[1]-t*dy);}
+// vela: malha recortada no formato real, com o papel estufando entre as varetas (volume sutil)
+function kvSail(type){const O=KV_OUT[type].map(p=>kvP(...p)),C=kvP(0,type==='raia'?0:-.05),S=KV_STK[type].map(q=>q.map(p=>kvP(...p))),R=7,M=7,pos=[],uv=[],idx=[],ring=[];
+  for(let e=0;e<O.length;e++){const a=O[e],b=O[(e+1)%O.length];for(let m=0;m<M;m++){const t=m/M;ring.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}}
+  const NR=ring.length;pos.push(C[0],C[1],kvBow(C[0]));uv.push((C[0]+1)/2,(C[1]+1.25)/2.5);
+  for(let r=1;r<=R;r++){const f=r/R;for(let i=0;i<NR;i++){const x=C[0]+(ring[i][0]-C[0])*f,y=C[1]+(ring[i][1]-C[1])*f;let d=1e9;
+    for(const q of S)d=Math.min(d,kvDS(x,y,q[0],q[1]));for(let e=0;e<O.length;e++)d=Math.min(d,kvDS(x,y,O[e],O[(e+1)%O.length]));
+    pos.push(x,y,kvBow(x)-.075*Math.pow(Math.min(1,d/.32),.8));uv.push((x+1)/2,(y+1.25)/2.5);}}
+  for(let i=0;i<NR;i++)idx.push(0,1+(i+1)%NR,1+i);
+  for(let r=1;r<R;r++){const a=1+(r-1)*NR,b=1+r*NR;for(let i=0;i<NR;i++){const j=(i+1)%NR;idx.push(a+i,b+j,b+i,a+i,a+j,b+j);}}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();return g;}
+// varetas de bambu: tubos finos seguindo a envergadura do papel (uma malha só por modelo)
+function kvTube(o,pts,r){const n=pts.length,b0=o.pos.length/3,rs=5,t=new T.Vector3(),u=new T.Vector3(),w=new T.Vector3(),a=new T.Vector3(),Z=new T.Vector3(0,0,1);let L=0;
+  for(let i=0;i<n;i++){const p=pts[i],q=pts[Math.min(n-1,i+1)],z=pts[Math.max(0,i-1)];if(i)L+=Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1],p[2]-pts[i-1][2]);
+    t.set(q[0]-z[0],q[1]-z[1],q[2]-z[2]).normalize();u.crossVectors(t,Z);if(u.lengthSq()<1e-6)u.set(1,0,0);u.normalize();w.crossVectors(t,u);
+    for(let k=0;k<=rs;k++){const an=k/rs*TAU;a.copy(u).multiplyScalar(Math.cos(an)).addScaledVector(w,Math.sin(an));o.pos.push(p[0]+a.x*r,p[1]+a.y*r,p[2]+a.z*r);o.nor.push(a.x,a.y,a.z);o.uv.push(k/rs,L*2.2);}}
+  for(let i=0;i<n-1;i++)for(let k=0;k<rs;k++){const A=b0+i*(rs+1)+k,B=A+rs+1;o.idx.push(A,A+1,B,A+1,B+1,B);}}
+function kvSticks(type){const o={pos:[],nor:[],uv:[],idx:[]},F=.017,line=(a,b,n,r)=>{const pts=[];for(let i=0;i<=n;i++){const t=i/n,c=kvP(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);pts.push([c[0],c[1],kvBow(c[0])+F]);}kvTube(o,pts,r);};
+  const S=KV_STK[type];line(S[0][0],S[0][1],4,.014);line(S[1][0],S[1][1],14,.012);
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(o.pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(o.nor,3));g.setAttribute('uv',new T.Float32BufferAttribute(o.uv,2));g.setIndex(o.idx);return g;}
+// cabresto: as pernas de linha que saem das varetas e se juntam no nó (onde a linha prende)
+function kvBridle(type,cab){const k=kvP(0,cab==='ponta'?-.55:-.1),K=[k[0],k[1],.6],v=[],a=type==='raia'?[[0,-.75],[0,.8]]:[[0,-.7],[0,.75],[-.55,-.8],[.55,-.8]];
+  for(const p of a){const c=kvP(...p);v.push(c[0],c[1],kvBow(c[0])+.02,...K);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));return g;}
+// textura de bambu (com nós) e relevo do papel (rugas, fibras, emendas sobre as varetas e bainha dobrada na borda)
+const KV_BAMBU=(()=>{const c=document.createElement('canvas');c.width=16;c.height=128;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,16,0);g.addColorStop(0,'#9c7a45');g.addColorStop(.5,'#e2c48a');g.addColorStop(1,'#a8844c');x.fillStyle=g;x.fillRect(0,0,16,128);
+  for(let y=0;y<128;y+=3){x.fillStyle='rgba(90,60,25,'+(.04+.05*Math.abs(Math.sin(y*1.7)))+')';x.fillRect(0,y,16,1);}x.fillStyle='rgba(80,52,20,.55)';x.fillRect(0,60,16,4);x.fillStyle='rgba(255,240,200,.35)';x.fillRect(0,64,16,1);
+  const t=new T.CanvasTexture(c);t.encoding=T.sRGBEncoding;t.wrapS=t.wrapT=T.RepeatWrapping;return t;})();
+const KV_STM=new T.MeshStandardMaterial({map:KV_BAMBU,roughness:.62});
+const KV_CBM=new T.LineBasicMaterial({color:'#f2eee2',transparent:true,opacity:.7});
+function kvNormal(type){const W=256,H=320,h=new Float32Array(W*H),rnd=kvRng(type==='raia'?71:37),S=112,cx=v=>128+S*v,cy=v=>170+S*v;
+  const G=34,gw=W/8+2,gn=new Float32Array(gw*(H/8+2));for(let i=0;i<gn.length;i++)gn[i]=rnd();
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const fx=x/8,fy=y/8,ix=fx|0,iy=fy|0,tx=fx-ix,ty=fy-iy,sx=tx*tx*(3-2*tx),sy=ty*ty*(3-2*ty),q=(a,b)=>gn[(iy+b)*gw+ix+a];
+    h[y*W+x]=.35*((q(0,0)*(1-sx)+q(1,0)*sx)*(1-sy)+(q(0,1)*(1-sx)+q(1,1)*sx)*sy)+.12*rnd();}
+  const ridge=(x0,y0,x1,y1,A,w)=>{const mx=Math.max(0,Math.min(x0,x1)-3*w|0),Mx=Math.min(W-1,Math.max(x0,x1)+3*w|0),my=Math.max(0,Math.min(y0,y1)-3*w|0),My=Math.min(H-1,Math.max(y0,y1)+3*w|0);
+    for(let y=my;y<=My;y++)for(let x=mx;x<=Mx;x++){const d=kvDS(x,y,[x0,y0],[x1,y1]);h[y*W+x]+=A*Math.exp(-(d*d)/(w*w));}};
+  for(let i=0;i<G;i++){const x0=20+rnd()*216,y0=20+rnd()*280,an=rnd()*PI,l=15+rnd()*70;ridge(x0,y0,x0+Math.cos(an)*l,y0+Math.sin(an)*l,(rnd()<.5?-1:1)*(.35+rnd()*.6),1+rnd()*1.6);}
+  for(const q of KV_STK[type])ridge(cx(q[0][0]),cy(q[0][1]),cx(q[1][0]),cy(q[1][1]),1.4,3.2);
+  const O=KV_OUT[type];for(let e=0;e<O.length;e++){const a=O[e],b=O[(e+1)%O.length];ridge(cx(a[0]),cy(a[1]),cx(b[0]),cy(b[1]),1.6,5);}
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),im=x.createImageData(W,H),D=im.data,st=2.2;
+  for(let y=0;y<H;y++)for(let X=0;X<W;X++){const i=y*W+X,hx=h[y*W+Math.min(W-1,X+1)]-h[y*W+Math.max(0,X-1)],hy=h[Math.min(H-1,y+1)*W+X]-h[Math.max(0,y-1)*W+X];
+    let nx=-hx*st,ny=hy*st,nz=1;const l=Math.hypot(nx,ny,nz);D[i*4]=(nx/l*.5+.5)*255;D[i*4+1]=(ny/l*.5+.5)*255;D[i*4+2]=(nz/l*.5+.5)*255;D[i*4+3]=255;}
+  x.putImageData(im,0,0);const t=new T.CanvasTexture(c);t.anisotropy=4;return t;}
+const KV={sail:{pipa:kvSail('pipa'),raia:kvSail('raia')},stk:{pipa:kvSticks('pipa'),raia:kvSticks('raia')},nrm:{pipa:kvNormal('pipa'),raia:kvNormal('raia')},cab:{}};
+const kiteGeo=KV.sail.pipa;
+// acabamentos de papel (escolhidos pelo desenho e cores, igual em todos os aparelhos do online)
+const KV_FIN={seda:{rough:.5,tr:.62,emi:.3,ns:.8},papel:{rough:.8,tr:.36,emi:.32,ns:1.1},plastico:{rough:.28,tr:.3,emi:.28,ns:.4}};
+function kvFinish(k){let h=k.design*7+(k.type==='raia'?3:0);for(const c of k.col.join(''))h=(h*31+c.charCodeAt(0))|0;return['seda','papel','plastico'][((h%3)+3)%3];}
+const KV_U={sun:{value:new T.Vector3(0,1,0)},sunC:{value:new T.Color(1,1,1)}},KV_UP=new T.Vector3(0,1,0);
+// papel com luz atravessando: quando o sol está atrás da pipa, a cor do papel acende (sem efeito pesado: só alguns termos no shader)
+function kvMaterial(k,tex){const f=KV_FIN[k.fin],ty=k.type==='raia'?'raia':'pipa',tr={value:f.tr};
+  const m=new T.MeshStandardMaterial({map:tex,emissive:'#ffffff',emissiveMap:tex,emissiveIntensity:f.emi,transparent:true,alphaTest:.3,side:T.DoubleSide,roughness:f.rough,normalMap:KV.nrm[ty],normalScale:new T.Vector2(f.ns,f.ns)});
+  m.onBeforeCompile=sh=>{sh.uniforms.kvSun=KV_U.sun;sh.uniforms.kvSunC=KV_U.sunC;sh.uniforms.kvTr=tr;
+    sh.fragmentShader='uniform vec3 kvSun;uniform vec3 kvSunC;uniform float kvTr;\n'+sh.fragmentShader.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );',
+      '{vec3 kvV=normalize(vViewPosition),kvL=normalize((viewMatrix*vec4(kvSun,0.)).xyz);float kvB=max(0.,-dot(normal,kvL)),kvG=pow(max(0.,dot(-kvV,kvL)),5.);outgoingLight+=diffuseColor.rgb*kvSunC*kvTr*(.5*kvB+.8*kvG*kvB+.2*kvG);}\ngl_FragColor = vec4( outgoingLight, diffuseColor.a );');};
+  m.customProgramCacheKey=()=>'kvPapel';return m;}
+// monta a pipa: vela + varetas + cabresto (geometrias e materiais compartilhados entre todas as pipas)
+function kvDress(k){const ty=k.type==='raia'?'raia':'pipa',ck=ty+(k.cab||'meio');if(!KV.cab[ck])KV.cab[ck]=kvBridle(ty,k.cab);
+  const st=new T.Mesh(KV.stk[ty],KV_STM),cb=new T.LineSegments(KV.cab[ck],KV_CBM);k.mesh.add(st);k.mesh.add(cb);k.kvKids=[st,cb];}
+// 6 desenhos novos (8 a 13), para pipa e raia
+function kvPattern(x,k,S,Rr){const[a,b,d]=k.col,ci=(r,c,y0)=>{x.fillStyle=c;x.beginPath();x.arc(0,y0||0,r*S,0,TAU);x.fill();};x.fillStyle=a;x.fillRect(-Rr,-Rr,2*Rr,2*Rr);
+  switch(k.design-8){
+    case 0:{const cs=[a,b,d,b];for(let i=0;i<9;i++){x.fillStyle=cs[i%4];x.fillRect(-Rr,-1.3*S+i*.3*S,2*Rr,.3*S);}break;}                       // listras
+    case 1:[.95,.7,.46,.22].forEach((r,i)=>ci(r,[b,a,d,'#111111'][i],-.1*S));break;                                                               // alvo (olho)
+    case 2:ci(.72,b,-.15*S);x.fillStyle=a;x.beginPath();x.arc(.26*S,-.3*S,.62*S,0,TAU);x.fill();x.fillStyle=d;x.beginPath();for(let i=0;i<10;i++){const an=i*PI/5-PI/2,r=i%2?.08*S:.2*S;x.lineTo(.3*S+Math.cos(an)*r,.25*S+Math.sin(an)*r);}x.closePath();x.fill();break; // meia-lua
+    case 3:x.fillStyle=b;x.beginPath();x.moveTo(-Rr,Rr);x.lineTo(Rr,-Rr);x.lineTo(Rr,Rr);x.closePath();x.fill();x.strokeStyle=d;x.lineWidth=.22*S;x.beginPath();x.moveTo(-Rr,Rr);x.lineTo(Rr,-Rr);x.stroke();break; // diagonal
+    case 4:x.fillStyle=b;x.fillRect(-.26*S,-Rr,.52*S,2*Rr);x.fillRect(-Rr,-.3*S,2*Rr,.5*S);x.fillStyle=d;x.fillRect(-.26*S,-.3*S,.52*S,.5*S);break;   // cruz
+    default:{const q=.34*S;x.save();x.rotate(PI/4);for(let i=-6;i<6;i++)for(let j=-6;j<6;j++)if((i+j)%2===0){x.fillStyle=(i*5+j*3)%4===0?d:b;x.fillRect(i*q+q*.18,j*q+q*.18,q*.64,q*.64);}x.restore();} // losangos
+  }}
 const SIZES={g:{base:1.45,gain:1.1,resp:10,force:1.15},m:{base:1.0,gain:1.1,resp:10,force:1},p:{base:.72,gain:1.1,resp:10,force:.88}};
 const TAILS={g:{n:96,wob:.03,spin:.3,spd:1.04},m:{n:76,wob:.2,spin:.8,spd:1.04},p:{n:50,wob:.5,spin:1.05,spd:1.04}};
 const CABS={meio:{force:1.2,rate:21,rest:.72},ponta:{force:.85,rate:12,rest:.88}};
 let kidN=0;
 function makeKite(o){
-  const k=Object.assign({type:Math.random()<.5?'pipa':'raia',col:KCOL[(Math.random()*KCOL.length)|0],design:(Math.random()*8)|0,hem:['#ffffff','#111111','#ffd84d','#e53935'][(Math.random()*4)|0],
+  const k=Object.assign({type:Math.random()<.5?'pipa':'raia',col:KCOL[(Math.random()*KCOL.length)|0],design:(Math.random()*14)|0,hem:['#ffffff','#111111','#ffd84d','#e53935'][(Math.random()*4)|0],
     tcol:TCOL[(Math.random()*TCOL.length)|0],line:'#ffffff',size:'m',tail:'m',cab:'meio',th:0,ph:.6,r:20,dth:0,dph:0,dr:0,psi:0,spinV:0,boost:0,state:'fly',dmg:0,saw:0,age:0,flut:Math.random()*9,slack:1,pos:V3(0,0,0)},o);
   
   k.id=++kidN;k.S=SIZES[k.size];k.TL=TAILS[k.tail];k.CB=CABS[k.cab];k.force=k.S.force*k.CB.force;
-  const tex=kiteTexture(k);
-  k.mesh=new T.Mesh(kiteGeo,new T.MeshStandardMaterial({map:tex,emissive:'#ffffff',emissiveMap:tex,emissiveIntensity:.42,transparent:true,alphaTest:.3,side:T.DoubleSide,roughness:.7}));
-  k.mesh.castShadow=true;scene.add(k.mesh);
+  k.fin=kvFinish(k);const tex=kiteTexture(k);
+  k.mesh=new T.Mesh(KV.sail[k.type==='raia'?'raia':'pipa'],kvMaterial(k,tex));
+  k.mesh.castShadow=true;kvDress(k);scene.add(k.mesh);
   const n=k.type==='cafifa'?0:k.TL.n;k.nodes=[];for(let i=0;i<n;i++)k.nodes.push({p:V3(0,0,0),q:V3(0,0,0)});k.tailInit=false;
   if(n){k.tailR=new Ribbon(n,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));{const c0=new T.Color(k.tcol[0]).convertSRGBToLinear(),c1=new T.Color(k.tcol[1]).convertSRGBToLinear(),cg=c0.clone().lerp(new T.Color(1,1,1),.35);k.tailR.colors(()=>new T.Color('#2a2a2a'));}k.bows=new Bows(Math.floor((n-4)*.8));k.bows.colors(new T.Color(k.tcol[0]).convertSRGBToLinear(),new T.Color(k.tcol[1]).convertSRGBToLinear());}
   k.lineR=new Ribbon(24,new T.MeshBasicMaterial({color:new T.Color(k.line),side:T.DoubleSide,transparent:true,opacity:.86}));
@@ -602,7 +700,9 @@ function placeKite(k,anchor,dt){
 }
 function lineFlash(k){const m=k.lineR.mesh.material;if(k.cF>0){m.color.set(((performance.now()/90)|0)%2?'#fff36b':'#ff3030');}else m.color.set(k.line);}
 function orientKite(k,look){const s=kScale(k);k.mesh.scale.set(s,s,s);k.mesh.position.copy(k.pos);k.mesh.lookAt(look);k.mesh.rotateZ(k.psi);if(k.turnR)k.mesh.rotateY(clamp(-k.turnR*.035,-.35,.35));
-  k.flut+=.016*(8+k.slack*6);k.mesh.rotateY(Math.sin(k.flut*1.7)*.05);}
+  k.flut+=.016*(8+k.slack*6);k.mesh.rotateY(Math.sin(k.flut*1.7)*.05);
+  KV_U.sun.value.copy(sun.userData.dir||KV_UP);KV_U.sunC.value.copy(sun.color).multiplyScalar(sun.intensity*.6);
+  if(k.kvKids){const v=camera.position.distanceTo(k.pos)<75*s;for(const o of k.kvKids)o.visible=v;}}
 function updTail(k,dt){
   const N=k.nodes.length;if(!N)return;const n=Math.max(2,Math.min(N,k.tailN||N));const s=kScale(k),seg=.3*s;
   const base=k.mesh.localToWorld(tmpB.set(0,-1.05,0)).clone();
