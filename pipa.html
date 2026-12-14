@@ -601,6 +601,12 @@ function kvDress(k){const ty=k.type==='raia'?'raia':'pipa',ck=ty+(k.cab||'meio')
   const st=new T.Mesh(KV.stk[ty],KV_STM),cb=new T.LineSegments(KV.cab[ck],KV_CBM);k.mesh.add(st);k.mesh.add(cb);k.kvKids=[st,cb];if(ty==='pipa')k.mesh.add(new T.LineSegments(KV_TOPO,KV_TOPM));}
 // papel artesanal (feito uma vez, quando a pipa é criada): fitas de acabamento, fibras, vincos (seda), reflexo (plástico),
 // grão e manchas por pixel, e a emenda onde uma cor de papel foi colada sobre a outra (fica um pouco mais escura)
+const KV_GR={};
+function kvGrain(f){if(KV_GR[f])return KV_GR[f];const A={papel:{g:13,m:10},seda:{g:7,m:13},plastico:{g:2.5,m:3}}[f]||{g:10,m:8},W=256,H=320,r=kvRng(f.length*97+5),c=document.createElement('canvas');c.width=W;c.height=H;
+  const x=c.getContext('2d'),im=x.createImageData(W,H),D=im.data,gw=W/16+2,gn=new Float32Array(gw*(H/16+2));for(let i=0;i<gn.length;i++)gn[i]=r()*2-1;
+  for(let y=0;y<H;y++){const fy=y/16,iy=fy|0,ty=fy-iy;for(let X=0;X<W;X++){const fx=X/16,ix=fx|0,tx=fx-ix,o=iy*gw+ix,mo=(gn[o]*(1-tx)+gn[o+1]*tx)*(1-ty)+(gn[o+gw]*(1-tx)+gn[o+gw+1]*tx)*ty;
+    const v=Math.max(0,Math.min(255,128+128*(mo*A.m/100+(r()*2-1)*A.g/100)*1.6)),i=(y*W+X)*4;D[i]=D[i+1]=D[i+2]=v;D[i+3]=255;}}
+  x.putImageData(im,0,0);return KV_GR[f]=c;}
 function kvPaperPost(x,c,k,S){const W=c.width,H=c.height,f=k.fin||'papel',r=kvRng(k.design*7919+(k.type==='raia'?17:3)+k.col.join('').charCodeAt(2)*13);
   const A={papel:{g:13,m:10,sm:.1,fib:170},seda:{g:7,m:13,sm:.17,fib:60},plastico:{g:2.5,m:3,sm:.05,fib:0}}[f]||{g:10,m:8,sm:.1,fib:120};
   x.save();kitePath(x,k.type,S);x.clip();
@@ -611,12 +617,12 @@ function kvPaperPost(x,c,k,S){const W=c.width,H=c.height,f=k.fin||'papel',r=kvRn
   if(f==='seda')for(let i=0;i<24;i++){const px=(r()-.5)*2*S,py=(r()-.5)*2.4*S,an=r()*PI,l=(.2+r()*.5)*S,dx=Math.cos(an)*l,dy=Math.sin(an)*l,nx=-Math.sin(an)*1.3,ny=Math.cos(an)*1.3;x.lineWidth=1.2;x.strokeStyle='rgba(255,255,255,.14)';x.beginPath();x.moveTo(px,py);x.lineTo(px+dx,py+dy);x.stroke();x.strokeStyle='rgba(0,0,0,.12)';x.beginPath();x.moveTo(px+nx,py+ny);x.lineTo(px+dx+nx,py+dy+ny);x.stroke();}
   if(f==='plastico'){const g=x.createLinearGradient(-S,-S,S,S);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.42,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,.17)');g.addColorStop(.58,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(-2*S,-2*S,4*S,4*S);}
   x.restore();
-  const im=x.getImageData(0,0,W,H),D=im.data,src=new Uint8ClampedArray(D),gw=W/16+2,gn=new Float32Array(gw*(H/16+2));for(let i=0;i<gn.length;i++)gn[i]=r()*2-1;
-  for(let y=0;y<H;y++){const fy=y/16,iy=fy|0,ty=fy-iy;for(let X=0;X<W;X++){const i=(y*W+X)*4;if(D[i+3]<8)continue;
-    const fx=X/16,ix=fx|0,tx=fx-ix,o=iy*gw+ix,mo=(gn[o]*(1-tx)+gn[o+1]*tx)*(1-ty)+(gn[o+gw]*(1-tx)+gn[o+gw+1]*tx)*ty;
-    let v=1+mo*A.m/100+(r()*2-1)*A.g/100;const a2=(y*W+Math.min(W-1,X+2))*4,a3=(Math.min(H-1,y+2)*W+X)*4;
-    if(src[a2+3]>8&&src[a3+3]>8&&Math.abs(src[i]-src[a2])+Math.abs(src[i+1]-src[a2+1])+Math.abs(src[i+2]-src[a2+2])+Math.abs(src[i]-src[a3])+Math.abs(src[i+1]-src[a3+1])+Math.abs(src[i+2]-src[a3+2])>90)v*=1-A.sm;
-    D[i]=Math.min(255,D[i]*v);D[i+1]=Math.min(255,D[i+1]*v);D[i+2]=Math.min(255,D[i+2]*v);}}
+  // grão e manchas: textura pronta (feita uma vez ao abrir o jogo), aplicada por cima do desenho
+  x.save();kitePath(x,k.type,S);x.clip();x.globalCompositeOperation='overlay';x.globalAlpha=1;x.drawImage(kvGrain(f),-128,-170);x.restore();
+  // emenda: onde uma cor de papel encosta na outra, o papel colado por cima fica um pouco mais escuro (só nessas bordas)
+  const im=x.getImageData(0,0,W,H),D=im.data,src=new Uint8ClampedArray(D),sm=1-A.sm;
+  for(let y=0;y<H-2;y++)for(let X=0;X<W-2;X++){const i=(y*W+X)*4;if(D[i+3]<8)continue;const a2=i+8,a3=i+W*8;
+    if(src[a2+3]>8&&src[a3+3]>8&&Math.abs(src[i]-src[a2])+Math.abs(src[i+1]-src[a2+1])+Math.abs(src[i+2]-src[a2+2])+Math.abs(src[i]-src[a3])+Math.abs(src[i+1]-src[a3+1])+Math.abs(src[i+2]-src[a3+2])>90){D[i]*=sm;D[i+1]*=sm;D[i+2]*=sm;}}
   x.putImageData(im,0,0);}
 // 6 desenhos novos (8 a 13), para pipa e raia
 function kvPattern(x,k,S,Rr){const[a,b,d]=k.col,ci=(r,c,y0)=>{x.fillStyle=c;x.beginPath();x.arc(0,y0||0,r*S,0,TAU);x.fill();};x.fillStyle=a;x.fillRect(-Rr,-Rr,2*Rr,2*Rr);
