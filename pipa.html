@@ -422,16 +422,17 @@ function setPlace(pl){const roc=pl==='rocinha';townOn=pl!=='praia'&&!roc;rocinha
 
 // ================= ribbon (linha / rabiola) =================
 class Bows{
-  constructor(n){this.n=n;const g=new T.BufferGeometry();this.pos=new Float32Array(n*8*3);this.col=new Float32Array(n*8*3);g.setAttribute('position',new T.BufferAttribute(this.pos,3));g.setAttribute('color',new T.BufferAttribute(this.col,3));
-    const idx=[];for(let i=0;i<n*2;i++){const a=i*4;idx.push(a,a+1,a+2,a,a+2,a+3);}g.setIndex(idx);this.g=g;this.mesh=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));this.mesh.frustumCulled=false;scene.add(this.mesh);}
-  colors(c1,c2){for(let i=0;i<this.n;i++){const c=i%2?c1:c2;for(let v=0;v<8;v++)this.col.set([c.r,c.g,c.b],(i*8+v)*3);}this.g.attributes.color.needsUpdate=true;}
+  constructor(n){this.n=n;const g=new T.BufferGeometry();this.pos=new Float32Array(n*12*3);this.col=new Float32Array(n*12*3);g.setAttribute('position',new T.BufferAttribute(this.pos,3));g.setAttribute('color',new T.BufferAttribute(this.col,3));
+    const idx=[];for(let i=0;i<n*2;i++){const a=i*6;idx.push(a,a+1,a+3,a,a+3,a+2,a+2,a+3,a+5,a+2,a+5,a+4);}g.setIndex(idx);this.g=g;this.mesh=new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));this.mesh.frustumCulled=false;scene.add(this.mesh);}
+  colors(c1,c2){for(let i=0;i<this.n;i++){const c=i%2?c1:c2;for(let v=0;v<12;v++)this.col.set([c.r,c.g,c.b],(i*12+v)*3);}this.g.attributes.color.needsUpdate=true;}
   update(nodes,s,flut){const cp=camera.position,tg=new T.Vector3(),tc=new T.Vector3(),sd=new T.Vector3(),d=new T.Vector3(),wv=new T.Vector3(),q=new T.Vector3();const t=performance.now()/1000;const NK=Math.min(4,nodes.length-3),step=Math.max(1,(nodes.length-NK)/this.n);
     for(let i=0;i<this.n;i++){const j=Math.min(nodes.length-2,NK+Math.floor(i*step)),hj=((Math.sin(i*78.233+flut)*12543.17)%1+1)%1,p=wv.copy(nodes[j].p).lerp(nodes[j+1].p,hj).clone();tg.subVectors(nodes[j+1].p,nodes[j-1>=0?j-1:0].p).normalize();tc.subVectors(cp,p);sd.crossVectors(tg,tc).normalize();
       const h=((Math.sin(i*12.9898+flut*3.1)*43758.5453)%1+1)%1,L=(.75+.75*h)*s;
       for(let side=0;side<2;side++){const sg=side?1:-1,ph=t*(10+5*h)+i*1.7+flut+sg*1.9,a=.04+.16*h+.2*(.5+.5*Math.sin(ph));d.copy(tg).multiplyScalar(Math.cos(a)).addScaledVector(sd,sg*Math.sin(a)).normalize();
-        const tw=.35+.65*Math.abs(Math.cos(ph*.7));wv.crossVectors(d,tc).normalize().multiplyScalar(.032*tw*s);const wob=Math.sin(ph*1.3+1.2)*.16*s*sg;
-        const o=(i*8+side*4)*3;q.copy(p).sub(wv);this.pos.set([q.x,q.y,q.z],o);q.copy(p).add(wv);this.pos.set([q.x,q.y,q.z],o+3);
-        q.copy(p).addScaledVector(d,L).addScaledVector(sd,wob).addScaledVector(wv,.4);this.pos.set([q.x,q.y,q.z],o+6);q.copy(p).addScaledVector(d,L).addScaledVector(sd,wob).addScaledVector(wv,-.4);this.pos.set([q.x,q.y,q.z],o+9);}}
+        const va=.8+.4*VENTO.turb+VENTO.g,tw=.35+.65*Math.abs(Math.cos(ph*.7));wv.crossVectors(d,tc).normalize().multiplyScalar(.024*tw*s);const wob=Math.sin(ph*1.3+1.2)*.16*s*sg*va,wobM=Math.sin(ph*1.3+.35)*.07*s*sg*va;
+        const o=(i*12+side*6)*3;q.copy(p).sub(wv);this.pos.set([q.x,q.y,q.z],o);q.copy(p).add(wv);this.pos.set([q.x,q.y,q.z],o+3);
+        q.copy(p).addScaledVector(d,L*.5).addScaledVector(sd,wobM).addScaledVector(wv,-.8);this.pos.set([q.x,q.y,q.z],o+6);q.copy(p).addScaledVector(d,L*.5).addScaledVector(sd,wobM).addScaledVector(wv,.8);this.pos.set([q.x,q.y,q.z],o+9);
+        q.copy(p).addScaledVector(d,L).addScaledVector(sd,wob).addScaledVector(wv,-.45);this.pos.set([q.x,q.y,q.z],o+12);q.copy(p).addScaledVector(d,L).addScaledVector(sd,wob).addScaledVector(wv,.45);this.pos.set([q.x,q.y,q.z],o+15);}}
     this.g.attributes.position.needsUpdate=true;}
   remove(){scene.remove(this.mesh);this.g.dispose();}
 }
@@ -518,33 +519,57 @@ function makeKite(o){
   k.mesh.castShadow=true;scene.add(k.mesh);
   const n=k.type==='cafifa'?0:k.TL.n;k.nodes=[];for(let i=0;i<n;i++)k.nodes.push({p:V3(0,0,0),q:V3(0,0,0)});k.tailInit=false;
   if(n){k.tailR=new Ribbon(n,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}));{const c0=new T.Color(k.tcol[0]).convertSRGBToLinear(),c1=new T.Color(k.tcol[1]).convertSRGBToLinear(),cg=c0.clone().lerp(new T.Color(1,1,1),.35);k.tailR.colors(()=>new T.Color('#2a2a2a'));}k.bows=new Bows(Math.floor((n-4)*.8));k.bows.colors(new T.Color(k.tcol[0]).convertSRGBToLinear(),new T.Color(k.tcol[1]).convertSRGBToLinear());}
-  k.lineR=new Ribbon(24,new T.MeshBasicMaterial({color:new T.Color(k.line),side:T.DoubleSide,transparent:true,opacity:.92}));
+  k.lineR=new Ribbon(24,new T.MeshBasicMaterial({color:new T.Color(k.line),side:T.DoubleSide,transparent:true,opacity:.86}));
   return k;
 }
 function disposeKite(k){scene.remove(k.mesh);k.mesh.material.map.dispose();k.mesh.material.dispose();if(k.tailR)k.tailR.remove();if(k.bows)k.bows.remove();k.lineR.remove();}
 const kScale=k=>k.S.base*(1+k.r*.008);
 function kDir(th,ph){return V3(Math.sin(th)*Math.cos(ph),Math.sin(ph),-Math.cos(th)*Math.cos(ph))}
 const WIND=V3(0,0,-1);
+// ===== VENTO: a direção e a força mudam devagar; de vez em quando vem uma rajada =====
+// (como nas referências da NASA: a rajada aumenta sustentação e arrasto, a pipa sobe e a linha estica)
+const VENTO={t:Math.random()*500,yaw:0,s:1,g:0,gl:1,turb:.5,ev:null,next:3+Math.random()*5};
+function updVento(dt){const V=VENTO;V.t+=dt;const t=V.t;
+  V.yaw=.16*Math.sin(t*.037+1.3)+.09*Math.sin(t*.083+4.1);
+  let g=0;if(!V.ev&&(V.next-=dt)<=0)V.ev={t:0,a:.6+Math.random()*.7,h:.4+Math.random()*1.4,d:1.4+Math.random()*1.8,p:.22+Math.random()*.4,side:Math.random()<.5?-1:1};
+  if(V.ev){const e=V.ev;e.t+=dt;const x=e.t<e.a?e.t/e.a:e.t<e.a+e.h?1:Math.max(0,1-(e.t-e.a-e.h)/e.d);g=x*x*(3-2*x)*e.p;V.gl=e.side;if(e.t>e.a+e.h+e.d){V.ev=null;V.next=5+Math.random()*12;}}
+  V.g+=(g-V.g)*Math.min(1,dt*3);
+  V.turb=.5+.5*Math.sin(t*1.9+.7)*Math.sin(t*.53+2.1);
+  V.s=1+.1*Math.sin(t*.11+.4)+.06*Math.sin(t*.29+2.2)+V.g;}
 function flyKite(k,dt,c){
   k.age+=dt;const S=k.S,TL=k.TL,CB=k.CB;k.boost=Math.max(0,k.boost-dt);
+  const V=VENTO,gs=V.g,rest=Math.min(1.15,CB.rest*(.9+.12*V.s)),climb=Math.min(1,.3+k.age/5);
+  // puxar a linha ganha força aos poucos (~0,3 s) e solta rápido
+  k.pullR=(k.pullR||0)+((c.pull?1:0)-(k.pullR||0))*Math.min(1,dt*(c.pull?3.2:6));const pr=.35+.65*k.pullR;
+  // bicar: o bico vira com velocidade limitada, sem saltos
+  if(c.held&&k.psiT!=null&&!k.spinV){const e=wrapA(k.psiT-k.psi);k.psi=wrapA(k.psi+clamp(e*Math.min(1,dt*11),-8*dt,8*dt));}if(!c.held)k.psiT=null;
+  // rajada inclina a pipa para um lado quando chega
+  {const dg=gs-(k._gp||0);k._gp=gs;if(dg>0&&!k.spinV)k.psi=wrapA(k.psi+dg*V.gl*.8);}
   if(c.nose){const taut=c.held||c.pull;k.drive=(k.drive||0)*Math.exp(-dt*1.8);
     if(k.spinV){k.psi=wrapA(k.psi+k.spinV*dt);k.spinV*=Math.exp(-dt*1.5);if(Math.abs(k.spinV)<.5)k.spinV=0;}
     else if(!taut){k.psi=wrapA(k.psi+wrapA(Math.sin(performance.now()/900+k.flut)*.08-k.psi)*Math.min(1,dt*1.6));}
     else k.spinDir=Math.random()<.5?-1:1;
     const sp=taut?(.38+k.drive*.55)*S.gain*TL.spd:.05;const cp=Math.max(.35,Math.cos(k.ph));
     k.dth=-Math.sin(k.psi)*sp/cp;k.dph=Math.cos(k.psi)*sp;
-    if(c.pull)k.dr+=(-24-k.dr)*Math.min(1,dt*6);else if(taut)k.dr+=(.8-k.dr)*Math.min(1,dt*3);else k.dr+=(CB.rate-k.dr)*Math.min(1,dt*4);
+    if(c.pull)k.dr+=(-24*pr-k.dr)*Math.min(1,dt*4);else if(taut)k.dr+=(.8-k.dr)*Math.min(1,dt*3);else k.dr+=(CB.rate-k.dr)*Math.min(1,dt*4);
     if(!taut){k.dph+=((CB.rest-k.ph)*.25);}}
-  else if(c.pull){const rs=Math.min(1,dt*S.resp);k.dr+=(-24-k.dr)*Math.min(1,dt*6);{const cp=Math.max(.35,Math.cos(k.ph)),T3=.75*S.gain*TL.spd;k.dth+=((c.vth||0)*S.gain*TL.spd-Math.sin(k.psi)*T3/cp-k.dth)*rs;k.dph+=((c.vph||0)*S.gain*TL.spd+Math.cos(k.psi)*T3-k.dph)*rs;}}
+  else if(c.pull){const rs=Math.min(1,dt*S.resp);k.dr+=(-24*pr-k.dr)*Math.min(1,dt*4);{const cp=Math.max(.35,Math.cos(k.ph)),T3=.75*S.gain*TL.spd*pr;k.dth+=((c.vth||0)*S.gain*TL.spd-Math.sin(k.psi)*T3/cp-k.dth)*rs;k.dph+=((c.vph||0)*S.gain*TL.spd+Math.cos(k.psi)*T3-k.dph)*rs;}}
   else if(c.held&&c.mom){}
   else if(c.held){const rs=Math.min(1,dt*S.resp);k.dth+=(c.vth*S.gain*TL.spd-k.dth)*rs;k.dph+=(c.vph*S.gain*TL.spd-k.dph)*rs;k.dr+=((c.reel||0)-k.dr)*Math.min(1,dt*6);}
-  else{const gr=k===P.kite&&P.give?CB.rate*3.2:CB.rate;k.dr+=(gr-k.dr)*Math.min(1,dt*(k===P.kite&&P.give?6:4));k.dth+=((c.mom?wrapA(-k.th)*.04:wrapA(-k.th)*.35)-k.dth)*Math.min(1,dt*1.5);k.dph+=((CB.rest-k.ph)*.5-k.dph)*Math.min(1,dt*1.5);}
+  else{const gr=(k===P.kite&&P.give?CB.rate*3.2:CB.rate)*climb*(.8+.3*V.s);k.dr+=(gr-k.dr)*Math.min(1,dt*(k===P.kite&&P.give?4:2.5));k.dth+=((c.mom?wrapA(V.yaw-k.th)*.06:wrapA(V.yaw-k.th)*.35)-k.dth)*Math.min(1,dt*1.5);k.dph+=((rest-k.ph)*.5*climb-k.dph)*Math.min(1,dt*1.5);}
   if(c.held&&c.mom&&!c.pull){k.spd=(k.spd||0)*Math.exp(-dt*4);const cp=Math.max(.35,Math.cos(k.ph));k.dth=-Math.sin(k.psi)*k.spd/cp;k.dph=Math.cos(k.psi)*k.spd-(Math.max(0,k.ph-.95)*.8);k.dr+=(1.6-k.dr)*Math.min(1,dt*2);}
-  k.th+=k.dth*dt*.68;k.ph+=k.dph*dt*.68;k.r+=k.dr*dt;
+  // inércia: a velocidade real persegue a comandada com aceleração limitada (acelera e freia aos poucos)
+  {const rsp=c.pull?5.5:c.held?6.5:3.2,am=c.held||c.pull?5:2.5;k.vth=k.vth||0;k.vph=k.vph||0;
+   k.vth+=clamp((k.dth-k.vth)*rsp,-am,am)*dt;k.vph+=clamp((k.dph-k.vph)*rsp,-am,am)*dt;}
+  // balanço natural no vento + empurrão da rajada (sobe e escorrega de lado)
+  const ext=c.pull?.45:c.held?.7:1,tt=V.t;
+  const swTh=((.045*Math.sin(tt*.71+k.flut)+.025*Math.sin(tt*1.87+k.flut*2.3))*(.6+.8*V.turb)+gs*.2*V.gl+wrapA(V.yaw-k.th)*.15)*ext;
+  const swPh=(.03*Math.sin(tt*1.13+k.flut*1.7)*(.6+V.turb)+gs*.4*Math.max(0,1.2-k.ph))*ext;
+  k.th+=(k.vth+swTh)*dt*.68;k.ph+=(k.vph+swPh)*dt*.68;k.r+=k.dr*dt;
   k.th=wrapA(k.th);
-  if(k.ph<.07){k.ph=.07;k.dph=Math.max(0,k.dph)}if(k.ph>1.25){k.ph=1.25;k.dph=Math.min(0,k.dph)}
+  if(k.ph<.07){k.ph=.07;k.dph=Math.max(0,k.dph);k.vph=Math.max(0,k.vph)}if(k.ph>1.25){k.ph=1.25;k.dph=Math.min(0,k.dph);k.vph=Math.min(0,k.vph)}
   if(k.r>k.maxR){k.r=k.maxR;k.dr=0}if(k.r<3){k.r=3;k.dr=Math.max(0,k.dr)}
-  const sp=hyp(k.dth*Math.cos(k.ph),k.dph);
+  const sp=hyp(k.vth*Math.cos(k.ph),k.vph);
   if(c.nose){}
   else if(c.mom&&c.held&&!c.pull&&(k.spd||0)>.06){k.psiV=0;}
   else if(c.mom&&!c.held&&!k.spinV){// parada: fica em pé, bico pra cima, só balançando de leve no vento
@@ -556,7 +581,7 @@ function flyKite(k,dt,c){
   else if(k.tail==='p'&&!c.held){k.psi+=1.6*dt;}
   else{const hx=-k.dth*Math.cos(k.ph);let tgt=sp>.08?clamp(Math.atan2(hx,Math.max(k.dph,Math.abs(hx)*.35)),-1.3,1.3):0;tgt+=Math.sin(performance.now()/430+k.flut)*.5*TL.wob*(c.held?.4:1);k.psi+=wrapA(tgt-k.psi)*Math.min(1,dt*(c.held?7:2.5));}
   k.saw=(Math.abs(k.dr)*2.4+k.r*sp*.55+k.boost*14)*k.force;
-  k.slack+=((c.pull?0:c.held?.12:1)-k.slack)*Math.min(1,dt*4);
+  k.slack+=((c.pull?0:c.held?.12:Math.max(.35,1-gs*1.2))-k.slack)*Math.min(1,dt*(c.pull?3:2.5));
 }
 const tmpA=V3(0,0,0),tmpB=V3(0,0,0);
 function placeKite(k,anchor,dt){
@@ -564,11 +589,11 @@ function placeKite(k,anchor,dt){
   if(k===P.kite&&dt>0){if(k._pp){const w=k.pos.distanceTo(k._pp)/dt/Math.max(15,k.r);k._av=(k._av||0)+(w-(k._av||0))*Math.min(1,dt*10);}k._pp=k.pos.clone();}
   orientKite(k,anchor);updTail(k,dt);
   // linha: reta junto da pipa (puxada pelo vento), barriga só perto da mão; ondinha some perto da pipa
-  const pts=[];const len=anchor.distanceTo(k.pos),sag=len*(.006+.03*k.slack*k.slack);
-  const sd=V3(-(k.pos.z-anchor.z),0,k.pos.x-anchor.x).normalize();const wav=len*.0028*(.45+k.slack),tt=performance.now()/1000;
-  for(let i=0;i<24;i++){const t=i/23,it=1-t,env=4*t*it*(1-.35*t),we=Math.sin(t*PI)*(1-.4*t),w=Math.sin(t*PI*1.6-tt*1.3+k.flut)*wav*we;
+  const pts=[];const len=anchor.distanceTo(k.pos),sag=len*(.004+.034*k.slack*k.slack)*(1.2-.3*Math.min(1.5,VENTO.s)),lag=-clamp((k.vth||0)*.025,-.05,.05)*len;
+  const sd=V3(-(k.pos.z-anchor.z),0,k.pos.x-anchor.x).normalize();const wav=len*.0024*(.35+k.slack)*(.6+.6*VENTO.turb),tt=performance.now()/1000;
+  for(let i=0;i<24;i++){const t=i/23,it=1-t,env=4*t*it*(1-.35*t),we=Math.sin(t*PI)*(1-.4*t),w=Math.sin(t*PI*1.6-tt*1.3+k.flut)*wav*we+lag*env;
     pts.push(V3(anchor.x+(k.pos.x-anchor.x)*t+sd.x*w,anchor.y+(k.pos.y-anchor.y)*t-sag*env+Math.cos(t*PI*2.4-tt*1.7)*wav*.3*we,anchor.z+(k.pos.z-anchor.z)*t+sd.z*w));}
-  k.pts=pts;const wm=k.cF>0?2.4:1;k.lineR.update(pts,(i,p,d)=>Math.max(.0007,d*.00085*wm*Math.max(.55,Math.min(1,150/d))));lineFlash(k);
+  k.pts=pts;const wm=k.cF>0?2.4:1;k.lineR.update(pts,(i,p,d)=>Math.max(.0006,d*.0007*wm*Math.max(.55,Math.min(1,150/d))));lineFlash(k);
 }
 function lineFlash(k){const m=k.lineR.mesh.material;if(k.cF>0){m.color.set(((performance.now()/90)|0)%2?'#fff36b':'#ff3030');}else m.color.set(k.line);}
 function orientKite(k,look){const s=kScale(k);k.mesh.scale.set(s,s,s);k.mesh.position.copy(k.pos);k.mesh.lookAt(look);k.mesh.rotateZ(k.psi);
@@ -576,18 +601,18 @@ function orientKite(k,look){const s=kScale(k);k.mesh.scale.set(s,s,s);k.mesh.pos
 function updTail(k,dt){
   const N=k.nodes.length;if(!N)return;const n=Math.max(2,Math.min(N,k.tailN||N));const s=kScale(k),seg=.3*s;
   const base=k.mesh.localToWorld(tmpB.set(0,-1.05,0)).clone();
-  const kd=new T.Vector3(0,-1,0).applyQuaternion(k.mesh.quaternion);const wd=new T.Vector3(Math.sin(performance.now()/2300+k.flut)*.1,-.2,-.5).normalize().multiplyScalar(.14).addScaledVector(kd,.3).add(new T.Vector3(0,-.62,0)).normalize();
+  const kd=new T.Vector3(0,-1,0).applyQuaternion(k.mesh.quaternion),ws=VENTO.s,wy=VENTO.yaw;const wd=new T.Vector3(Math.sin(wy)*.5+Math.sin(performance.now()/2300+k.flut)*.1,-.2,-Math.cos(wy)*.5).normalize().multiplyScalar(.08+.06*ws).addScaledVector(kd,.3).add(new T.Vector3(0,-.66+.1*ws,0)).normalize();
   if(!k.tailInit){for(let i=0;i<N;i++){k.nodes[i].p.copy(base).addScaledVector(wd,i*seg);}k.tailInit=true;}
   // rabiola sem peso: cada pedaço segue o anterior (o caminho da pipa) e vai se alinhando com o vento
   const Ld=k.pts&&k.pts.length?k.pts[0].clone().sub(k.pos).normalize():null;if(Ld)wd.addScaledVector(Ld,-.22).normalize();
-  const a=Math.min(1,dt*1.3),dir=new T.Vector3();k.nodes[0].p.copy(base);
+  const a=Math.min(1,dt*(1.05+.6*VENTO.turb+VENTO.g)),dir=new T.Vector3();k.nodes[0].p.copy(base);
   for(let i=1;i<n;i++){const prev=k.nodes[i-1].p,cur=k.nodes[i].p;dir.subVectors(cur,prev);const L=dir.length();if(L<1e-5)dir.copy(wd);else dir.multiplyScalar(1/L);
     dir.lerp(wd,a*(i<6?2.2:(.35+.5*i/n))).normalize();if(Ld){const al=dir.dot(Ld);if(al>-.15)dir.addScaledVector(Ld,-(al+.15)*1.1).normalize();}cur.copy(prev).addScaledVector(dir,seg);}
   for(let i=n;i<N;i++)k.nodes[i].p.copy(k.nodes[n-1].p);
   // tremulado só no desenho
   const t=performance.now()/1000,cp=camera.position,sd=new T.Vector3(),tc=new T.Vector3(),out=[];
   for(let i=0;i<N;i++){const ii=Math.min(i,n-1),p=k.nodes[ii].p,q=k.nodes[Math.min(n-1,ii+1)].p,o=k.nodes[Math.max(0,ii-1)].p;dir.subVectors(q,o).normalize();tc.subVectors(cp,p);sd.crossVectors(dir,tc).normalize();
-    const f=ii/n,w=Math.sin(t*1.1-ii*.085+k.flut)*(1.6*f*f)*s+Math.sin(t*4.2-ii*.34+k.flut)*(.05+.4*f)*s+Math.sin(t*8.3-ii*.8+k.flut*2)*(.02+.12*f)*s,wy=Math.cos(t*3.3-ii*.29+k.flut)*(.03+.3*f)*s;out.push({p:p.clone().addScaledVector(sd,w).add(tc.set(0,wy,0))});}
+    const f=ii/n,va=.75+.5*VENTO.turb+VENTO.g,w=(Math.sin(t*1.1-ii*.085+k.flut)*(1.6*f*f)+Math.sin(t*4.2-ii*.34+k.flut)*(.05+.4*f)*va+Math.sin(t*8.3-ii*.8+k.flut*2)*(.02+.12*f)*va)*s,wy=Math.cos(t*3.3-ii*.29+k.flut)*(.03+.3*f)*s*va;out.push({p:p.clone().addScaledVector(sd,w).add(tc.set(0,wy,0))});}
   k.tailPts=out;
   k.tailR.update(out.map(x=>x.p),(i,p,d)=>Math.max(d*.0008,.007*s));if(n>=8){k.bows.update(out.slice(0,n),s,k.flut);k.bows.mesh.visible=k.tailR.mesh.visible;}else k.bows.mesh.visible=false;
 }
@@ -853,7 +878,7 @@ function npcSpawnKite(n,inAir){
   const sizes=['g','m','m','p'],tails=['g','m','m','p'];
   n.kite=makeKite({line:n.line,size:sizes[(Math.random()*4)|0],tail:tails[(Math.random()*4)|0],cab:Math.random()<.65?'meio':'ponta'});
   n.kite.maxR=520;n.kite.owner=n;
-  if(inAir){n.kite.r=rnd(60,150);n.kite.th=-.9+(n.idx||0)*.9+rnd(-.1,.1);n.kite.ph=rnd(.35,.8);n.kite.age=5;}else{n.kite.r=3;n.kite.ph=.5;n.kite.dph=1.2;}
+  if(inAir){n.kite.r=rnd(60,150);n.kite.th=-.9+(n.idx||0)*.9+rnd(-.1,.1);n.kite.ph=rnd(.35,.8);n.kite.age=5;}else{n.kite.r=3;n.kite.ph=rnd(.38,.58);n.kite.th=rnd(-.5,.5);n.kite.psi=rnd(-.35,.35);n.kite.dph=rnd(.9,1.4);n.kite.vth=rnd(-.3,.3);}
   n.ai={mode:inAir?'steer':'dar',t:inAir?rnd(.5,2):rnd(2.5,4),tth:0,tph:.7};
 }
 // moleques que correm atrás da pipa voada
@@ -915,17 +940,17 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 function gesture(dx,dy){const k=P.kite;if(!k)return;
   if(k.state==='hand')return;
   if(k.state!=='fly')return;const len=hyp(dx,dy);if(len<1.5)return;const h=Math.atan2(dy,dx);if(kp.lastH!==null)hAcc+=wrapA(h-kp.lastH);kp.lastH=h;
-  {const g=k.S.gain*k.TL.spd;const tg=Math.atan2(-dx,-dy);k.psi=wrapA(k.psi+wrapA(tg-k.psi)*Math.min(1,len*.04));k.spd=Math.min(2.2,(k.spd||0)+len*.0055*g);k.boost=Math.max(k.boost,.12);P.tent=(P.tent||0)+hyp(dx,dy);if(P.tent>26){P.tent=0;sfx('tcha');P.jerk=Math.min(1,P.jerk+.5);P.jerkSide*=-1;}}
+  {const g=k.S.gain*k.TL.spd;const tg=Math.atan2(-dx,-dy),b0=k.psiT!=null?k.psiT:k.psi;k.psiT=wrapA(b0+wrapA(tg-b0)*Math.min(1,len*.05));k.spd=Math.min(1.9,(k.spd||0)+len*.0048*g*(len/(len+6)));k.boost=Math.max(k.boost,.12);P.tent=(P.tent||0)+hyp(dx,dy);if(P.tent>26){P.tent=0;sfx('tcha');P.jerk=Math.min(1,P.jerk+.5);P.jerkSide*=-1;}}
   if(Math.abs(hAcc)>5.4&&!k.spinV){k.spinV=Math.sign(hAcc)*13*k.TL.spin;hAcc=0;label('CORRUPIO!',k.pos,18,'#fff');}
   {const now=performance.now();if(dy<-1){if(!PUX.run||(!PUX.run.done&&now-PUX.run.t>900))PUX.run={t:now,d:0};PUX.run.d+=-dy;if(!PUX.run.done&&PUX.run.d>H*.07){PUX.run.done=true;puxao();}}else if(dy>3)PUX.run=null;} if(FV.y<-1700&&!k.rancT){k.rancT=1;label('RANCÃO!',k.pos,18,'#ffd84d');setTimeout(()=>k.rancT=0,900);}
   if(FV.y>1300&&!k.desbT){k.desbT=1;label('DESBICOU!',k.pos,17,'#fff');setTimeout(()=>k.desbT=0,900);}
   }
 function tap(x,y){const k=P.kite;if(!k)return;
   for(const v of voadas){if(v.mine)continue;const s=v.pos.clone().project(camera);const sx=(s.x+1)/2*W,sy=(1-s.y)/2*H;if(s.z<1&&hyp(sx-x,sy-y)<50&&k.state==='fly'&&k.pos.distanceTo(v.pos)<16){aparar(v,'APAROU! TÁ NA MINHA!');return;}}
-  if(k.state!=='fly'||isLooking())return;k.spd=Math.min(3,(k.spd||0)+.8*k.S.gain);k.boost=.35;sfx('tcha');P.jerk=1;P.jerkSide*=-1;
+  if(k.state!=='fly'||isLooking())return;k.spd=Math.min(2.4,(k.spd||0)+.55*k.S.gain);k.boost=.3;sfx('tcha');P.jerk=1;P.jerkSide*=-1;
   const n=performance.now();taps=taps.filter(t=>n-t<1200);taps.push(n);if(taps.length===3)label('TENTEANDO!',k.pos,16,'#fff');}
 function zip(f){const n=performance.now();if(f||n-lastZip>110){lastZip=n;sfx('zip');}}
-function launch(){const k=P.kite;if(!k||k.state!=='hand')return;k.state='fly';k.r=3;k.ph=.45;k.th=wrapA(P.yaw);k.dph=1.5;k.dr=6;k.age=0;sfx('zip');P.jerk=1;tipShow('<b>Risca</b> pra guiar • <b>solta o dedo</b> = dá linha • segura <b>✋ PUXAR</b> = puxa e recolhe a linha',7000);}
+function launch(){const k=P.kite;if(!k||k.state!=='hand')return;k.state='fly';k.r=3;k.ph=rnd(.36,.52);k.th=wrapA(P.yaw+rnd(-.14,.14));k.psi=rnd(-.3,.3);k.dph=rnd(1,1.5);k.dr=rnd(4,6.5);k.vth=rnd(-.25,.25);k.vph=k.dph*.5;k.age=0;sfx('zip');P.jerk=1;tipShow('<b>Risca</b> pra guiar • <b>solta o dedo</b> = dá linha • segura <b>✋ PUXAR</b> = puxa e recolhe a linha',7000);}
 
 // ================= labels / fx =================
 const labels=[];
@@ -1171,7 +1196,7 @@ $('toMenu').onclick=toMenu;$('pause').onclick=toMenu;
 // ================= update =================
 let time=0;const hv=V3(0,0,0),hv2=V3(0,0,0),hv3=V3(0,0,0);
 function update(dt){
-  time+=dt;recFrame();
+  time+=dt;recFrame();updVento(dt);
   if(kp){const f=Math.exp(-dt*9);FV.x*=f;FV.y*=f;hAcc*=Math.exp(-dt*2.5);}
   P.jerk=Math.max(0,P.jerk-dt*4);
   // andar
@@ -1221,7 +1246,7 @@ function update(dt){
       // linha passa pela lata e pelas mãos
       const lp=lata.localToWorld(hv3.set(0,.07,.09)).clone(),hL=handWorld(-1,new T.Vector3()).clone(),hr=hR.clone();
       const far=k.pts.slice(1);const pts=[lp,hr,...far.slice(2)];
-      k.lineR.update(pts,(i,p,d)=>Math.max(.0005,d*.00085*(k.cF>0?2.2:1)*Math.max(.55,Math.min(1,150/d))));lineFlash(k);
+      k.lineR.update(pts,(i,p,d)=>Math.max(.0005,d*.0007*(k.cF>0?2.2:1)*Math.max(.55,Math.min(1,150/d))));lineFlash(k);
       if(k.r>=k.maxR-1&&!k.longT){k.longT=1;tipShow('Acabou a linha da lata! <b>Risca pra baixo</b> pra recolher',3000);}
     }
   }
