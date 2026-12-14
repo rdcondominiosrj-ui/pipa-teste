@@ -1,116 +1,52 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Brincadeiras de Rua — pipa, taco e bola de gude</title>
+<meta name="description" content="Pipa, taco e bola de gude: as brincadeiras de rua de volta, para jogar no celular ou no computador.">
+<meta name="theme-color" content="#f4c542">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#1b2a3a">
-<script src="fs.js"></script>
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Brincadeiras">
-<title>Brincadeiras de Rua</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Rubik:wght@500;700;800&display=swap" rel="stylesheet">
-<style>
-/* VOICE: saudade boa de rua de subúrbio, anos 80 e 90
-   IDEA: muro pintado de boteco, letreiro à mão
-   PICTURE: a própria rua 3D com a turma
-   COLOUR/TYPE: amarelo #ffd23f, vermelho #e23b2e, azul #2c6db8, verde #1f9d55 · Bowlby One + Rubik
-   LAYOUT: rua ao fundo; título, escolha do personagem e das brincadeiras por cima */
-:root{color-scheme:dark;--y:#ffd23f;--r:#e23b2e;--b:#2c6db8;--g:#1f9d55}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overflow:hidden;background:#1d1712;color:#fff;font:16px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
-[hidden]{display:none!important}
-button{font:inherit;cursor:pointer}
-#game,#game canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.ov{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 20px);pointer-events:none}
-.ov>*{pointer-events:auto}
-h1{margin:0 0 auto;text-align:center;font:clamp(40px,12vw,70px)/.92 'Bowlby One',Impact,sans-serif;color:var(--y);text-shadow:0 5px 0 var(--r),0 12px 30px #000b}
-.sub{margin:8px 0 14px;font-weight:800;text-align:center;text-shadow:0 2px 8px #000}
-.big{border:0;border-radius:16px;padding:14px 22px;min-height:54px;font:21px 'Bowlby One',Impact,sans-serif;color:#2a1a08;background:var(--y);box-shadow:0 5px 0 #8a6a00}
-.name{font:clamp(32px,9vw,48px)/1 'Bowlby One',Impact,sans-serif;color:var(--y);text-shadow:0 4px 0 var(--r),0 8px 20px #000a;text-align:center}
-.row{display:flex;gap:12px;align-items:center;justify-content:center;width:min(440px,100%)}
-.arrow{width:54px;height:54px;border-radius:50%;border:0;background:#000a;color:#fff;font:24px 'Bowlby One',sans-serif}
-.dots{display:flex;gap:6px;justify-content:center;margin:8px 0 12px}.dots i{width:10px;height:10px;border-radius:50%;background:#fff5}.dots i.on{background:var(--y)}
-.games{display:grid;gap:10px;width:min(440px,100%)}
-.games button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:16px;padding:12px 16px;color:#fff;box-shadow:0 5px 0 #0009;min-height:54px}
-.games b{display:block;font:21px/1.1 'Bowlby One',Impact,sans-serif}.games span{font-size:13px}
-.games .p{background:var(--b)}.games .t{background:var(--r)}.games .g{background:#a9774d}
-.top{position:fixed;left:10px;top:calc(env(safe-area-inset-top) + 10px);background:#000a;color:#fff;border:0;border-radius:10px;padding:0 12px;min-height:40px;font-weight:700;font-size:13px;pointer-events:auto}
-#fade{position:fixed;inset:0;background:#120d08;opacity:0;pointer-events:none;transition:opacity .4s}
-</style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+<script>if(location.hash==='#rua')location.replace('rua.html#rua');</script>
 </head>
 <body>
-<div id="game"></div>
-<section id="sPick" class="ov">
-  <h1>BRINCADEIRAS<br>DE RUA</h1>
-  <p class="sub" id="load">Chamando a turma…</p>
-  <div class="name" id="cName" hidden></div>
-  <p class="sub" id="cDesc" hidden></p>
-  <div class="dots" id="dots"></div>
-  <div class="row"><button class="arrow" id="prev" aria-label="Anterior">◀</button><button class="big" id="choose" disabled>QUERO JOGAR!</button><button class="arrow" id="next" aria-label="Próximo">▶</button></div>
-</section>
-<section id="sStreet" class="ov" hidden>
-  <button class="top" id="change">Trocar personagem</button>
-  <p class="sub" id="hello"></p>
-  <div class="games">
-    <button class="p" data-go="pipa.html"><div><b>Soltar pipa</b><span>Lá na laje, cortando e aparando. Celular deitado.</span></div></button>
-    <button class="t" data-go="taco.html"><div><b>Jogar taco</b><span>Dupla contra dupla no meio da rua</span></div></button>
-    <button class="g" data-go="gude.html"><div><b>Bola de gude</b><span>Triângulo ou búlica no terrão</span></div></button>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<header>
+  <div class="wrap nav">
+    <a class="logo" href="index.html">Brincadeiras <span>de Rua</span></a>
+    <nav aria-label="Principal"><a href="jogos.html">Jogos</a><a href="loja-info.html">Loja</a><a href="sobre.html">Nossa história</a><a href="conta.html">Minha conta</a><a class="jogar" href="jogos.html">Jogar</a></nav>
   </div>
+</header>
+<main id="conteudo">
+<section class="hero"><div class="wrap hero-grid"><div>
+<div class="kicker">A infância nunca sai de moda</div>
+<h1>O melhor da rua <em>está de volta!</em></h1>
+<p class="lead">Pipa no céu, taco na rua e bola de gude no chão. Escolha sua brincadeira e venha jogar.</p>
+<a class="btn" href="jogos.html">Escolher jogo</a><a class="btn blue" href="rua.html">Escolher personagem</a>
+</div><div class="kite" aria-hidden="true"></div></div></section>
+<section class="natal" aria-label="Natal 2026">
+  <div class="wrap natal-in"><span class="natal-ico" aria-hidden="true">🎄</span>
+  <p><strong>Natal na rua!</strong> Junte a família, mostre como se brincava e veja quem manda melhor na pipa, no taco e na gude.</p>
+  <a class="btn yellow" href="jogos.html">Bora brincar</a></div>
 </section>
-<div id="fade"></div>
-<script type="module">
-import * as THREE from 'three';
-import {loadChars,makeChar,setAnim,CHARS,myChar,saveChar} from './chars.js';
-import {buildWorld} from './world.js';
-{
-const V3=THREE.Vector3,$=id=>document.getElementById(id);
-const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
-$('game').appendChild(renderer.domElement);
-const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(55,1,.05,400);
-function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.fov=w<h?62:45;camera.updateProjectionMatrix();}
-addEventListener('resize',resize);resize();
-const W=buildWorld(scene);
-let T=0,mode='pick';const camP=new V3(0,1.4,6),camL=new V3(0,1,0);
-function render(){renderer.render(scene,camera);}
-let last=performance.now(),chars=[],sel=0,walkTo=null;
-function loop(now){requestAnimationFrame(loop);const dt=Math.min(.033,(now-last)/1000);last=now;T+=dt;
-  for(const c of chars)c.c.mixer.update(dt);
-  for(const k of W.kites){k.m.position.set(k.b.x+Math.sin(T*.5+k.ph)*1.6,k.b.y+Math.sin(T*.8+k.ph)*.9,k.b.z);k.m.rotation.z=Math.sin(T*1.1+k.ph)*.35;}
-  W.tail.rotation.y=Math.sin(T*6)*.6;
-  let p,l;
-  if(mode==='pick'){const c=chars[sel];const x=c?c.x:0;p=new V3(x+.2,1.15,-1.6);l=new V3(x,.95,-5);}
-  else{const e=CHARS[chars[sel]?chars[sel].k:'timmy'].eye;p=walkTo?walkTo.clone().setY(e):new V3(0,e,2.5);l=walkTo?walkTo.clone().add(new V3(0,0,-3)).setY(.6):new V3(0,1.1,-12);
-    if(!walkTo)p.x+=Math.sin(T*.3)*.15;}
-  const k=1-Math.exp(-dt*(walkTo?1.6:3));camP.lerp(p,k);camL.lerp(l,k);camera.position.copy(camP);camera.lookAt(camL);
-  render();}
-requestAnimationFrame(loop);
-
-await loadChars(f=>{$('load').textContent=`Chamando a turma… ${Math.round(f*100)}%`;});
-const keys=Object.keys(CHARS);
-chars=keys.map((k,i)=>{const c=makeChar(k);const x=(i-1.5)*1.5;c.root.position.set(x,0,-5);scene.add(c.root);return{k,c,x};});
-sel=Math.max(0,keys.indexOf(myChar()));
-$('load').hidden=true;$('cName').hidden=false;$('cDesc').hidden=false;$('choose').disabled=false;
-$('dots').innerHTML=keys.map(()=>'<i></i>').join('');
-function show(){const k=keys[sel];$('cName').textContent=CHARS[k].nome;$('cDesc').textContent=CHARS[k].desc;[...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i===sel));
-  const c=chars[sel].c;setAnim(c,'cheer',1,0);clearTimeout(c._t);c._t=setTimeout(()=>setAnim(c,'idle'),2200);}
-$('prev').onclick=()=>{sel=(sel+keys.length-1)%keys.length;show();};$('next').onclick=()=>{sel=(sel+1)%keys.length;show();};
-let sx=null;renderer.domElement.addEventListener('pointerdown',e=>sx=e.clientX);renderer.domElement.addEventListener('pointerup',e=>{if(sx==null||mode!=='pick')return;const d=e.clientX-sx;sx=null;if(Math.abs(d)>50){d<0?$('next').onclick():$('prev').onclick();}});
-function goStreet(){const k=keys[sel];saveChar(k);mode='street';$('sPick').hidden=true;$('sStreet').hidden=false;$('hello').textContent=`${CHARS[k].nome} chegou na rua. Bora brincar de quê?`;
-  chars.forEach((c,i)=>{c.c.root.visible=i!==sel;const spots=[[-3.2,-10],[2.6,-13],[-2.2,-16],[3.4,-8]];const s=spots[i];c.c.root.position.set(s[0],0,s[1]);c.c.root.rotation.y=Math.atan2(-s[0],2.5-s[1]);});
-  try{history.replaceState(null,'','#rua');}catch(e){}}
-$('choose').onclick=goStreet;
-$('change').onclick=()=>{mode='pick';walkTo=null;$('sStreet').hidden=true;$('sPick').hidden=false;chars.forEach(c=>{c.c.root.visible=true;c.c.root.position.set(c.x,0,-5);c.c.root.rotation.y=0;});show();};
-document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const k=keys[sel];saveChar(k);walkTo=new V3(b.dataset.go==='gude.html'?1.2:b.dataset.go==='taco.html'?0:-2,0,-4);$('fade').style.opacity=1;setTimeout(()=>{location.href=b.dataset.go+'#'+k;},700);});
-if(location.hash==='#rua')goStreet();else show();
-}
-</script>
+<section class="section wrap"><div class="kicker">Escolha sua brincadeira</div><h2>Três clássicos. Diversão sem idade.</h2>
+<div class="cards"><article class="card red"><div class="emoji" aria-hidden="true">🪁</div><h3>Pipa</h3><p>Lá na laje, cortando e aparando. Prepare a linha e domine o céu.</p>
+<div class="acoes"><a class="btn " href="pipa.html">Jogar agora</a><a class="btn branco" href="jogo-pipa.html">Saiba mais</a></div></article><article class="card sky"><div class="emoji" aria-hidden="true">🏏</div><h3>Taco</h3><p>Dupla contra dupla no meio da rua.</p>
+<div class="acoes"><a class="btn blue" href="taco.html">Jogar agora</a><a class="btn branco" href="jogo-taco.html">Saiba mais</a></div></article><article class="card grass"><div class="emoji" aria-hidden="true">🔵</div><h3>Bola de Gude</h3><p>Triângulo ou búlica no terrão. Mire com cuidado.</p>
+<div class="acoes"><a class="btn yellow" href="gude.html">Jogar agora</a><a class="btn branco" href="jogo-gude.html">Saiba mais</a></div></article></div></section>
+<section class="section wrap turma"><div class="kicker">Sua turma, seu jeito</div><h2>Escolha quem vai pra rua</h2>
+<p class="lead">Timinho, Vó Zezé, Ratinho ou Elvis: escolha seu personagem na rua 3D e entre direto na brincadeira com ele.</p>
+<a class="btn blue" href="rua.html">Ir para a rua</a><a class="btn branco" href="sobre.html">Conheça o projeto</a></section>
+<section class="strip"><div class="wrap strip-in"><h2>Brincar junto é melhor. Bora chamar a turma?</h2><a class="btn yellow" href="jogos.html">Vamos jogar</a></div></section>
+</main>
+<footer>
+  <div class="wrap foot">
+    <div><strong>BRINCADEIRAS DE RUA</strong><br><span class="small">A rua mora na memória. A diversão continua aqui. · 2026</span></div>
+    <nav class="rodape" aria-label="Rodapé"><a href="index.html">Início</a><a href="jogos.html">Jogos</a><a href="loja-info.html">Loja</a><a href="sobre.html">Nossa história</a><a href="conta.html">Minha conta</a></nav>
+  </div>
+</footer>
 </body>
 </html>
