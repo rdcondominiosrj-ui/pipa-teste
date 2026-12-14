@@ -66,6 +66,7 @@ h1{margin:0;font-size:clamp(24px,8vh,58px);font-weight:900;line-height:1;color:#
 #boom i{position:absolute;left:50%;top:50%;font-style:normal;font-size:clamp(20px,6vh,40px);animation:fly 1.6s ease-out forwards}
 @keyframes fl{0%{opacity:1}100%{opacity:0}}@keyframes bm{0%{transform:scale(.2) rotate(-8deg);opacity:0}12%{transform:scale(1.25) rotate(3deg);opacity:1}25%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:scale(1.1)}}
 @keyframes fly{0%{transform:translate(-50%,-50%) scale(.4);opacity:1}100%{transform:translate(calc(-50% + var(--x)),calc(-50% + var(--y))) scale(1.2) rotate(var(--r));opacity:0}}
+@media (orientation:portrait){#hud .pill{white-space:nowrap;font-size:15px}#hud button{font-size:15px}#combo .c{width:25px;height:25px;font-size:14px}#tip{max-width:88vw}}
 #tip{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:4;color:#fff;font-weight:800;font-size:clamp(11px,2.8vh,14px);background:rgba(0,0,0,.4);padding:.5em 1em;border-radius:12px;text-shadow:0 1px 3px #000;pointer-events:none;transition:opacity .8s;max-width:56vw;text-align:center;line-height:1.4}
 #tip b{color:#ffd84d}
 #btns{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:16px;display:flex;flex-direction:column;gap:10px;z-index:4;align-items:flex-end}
@@ -1415,6 +1416,18 @@ $('netHost').onclick=()=>{initAudio&&initAudio();netHost();};$('netJoin').onclic
 function show(id){['menu','lost','over'].forEach(o=>$(o).classList.toggle('hidden',o!==id));$('hud').classList.toggle('hidden',id==='menu');$('joy').classList.toggle('hidden',!(id===null));$('btns').classList.toggle('hidden',!(id===null));if(id)$('relo').classList.add('hidden');}
 // sequência de cortes: 5 pipas cortadas rápido = BUM! bônus
 const COMBO={n:0,last:0,WIN:15000};
+/* celular em pé: ◀ Rua, contador, bolinhas da sequência e dicas vão para logo abaixo do placar, longe dos botões */
+const LAY={on:false};
+function layMobile(){try{const hud=$('hud'),em=innerHeight>innerWidth&&hud&&!hud.classList.contains('hidden');const ids=['toRua','combo','tip','relo'];
+  if(!em){if(LAY.on){LAY.on=false;for(const id of ids){const e=$(id);if(e){e.style.top='';e.style.bottom='';if(id==='toRua'){e.style.left='';e.style.transform='';}}}if(typeof QUAL!=='undefined'&&QUAL.fpsEl){QUAL.fpsEl.style.left='6px';QUAL.fpsEl.style.right='';QUAL.fpsEl.style.top='46px';}}return;}
+  LAY.on=true;const H=Math.round(hud.getBoundingClientRect().bottom);
+  const r=$('toRua');if(r){r.style.left='max(12px, env(safe-area-inset-left))';r.style.transform='none';r.style.top=(H+6)+'px';}
+  const c=$('combo');if(c){c.style.top=(H+10)+'px';c.style.bottom='auto';}
+  const t=$('tip');if(t){t.style.top=(H+58)+'px';t.style.bottom='auto';}
+  const rl=$('relo');if(rl)rl.style.top=(H+58)+'px';
+  if(typeof QUAL!=='undefined'&&QUAL.fpsEl){const f=QUAL.fpsEl;f.style.left='auto';f.style.right='max(12px, env(safe-area-inset-right))';f.style.top=(H+14)+'px';}
+}catch(e){}}
+addEventListener('resize',layMobile);addEventListener('orientationchange',()=>setTimeout(layMobile,300));setInterval(layMobile,400);
 function comboDraw(){const el=$('combo');if(!COMBO.n){el.classList.remove('on');return;}el.classList.add('on');let h='';for(let i=1;i<=5;i++)h+=`<div class="c${i<=COMBO.n?' f':''}">${i}</div>`;el.innerHTML=h;}
 function comboCut(pos){const now=performance.now();if(now-COMBO.last>COMBO.WIN)COMBO.n=0;COMBO.last=now;COMBO.n++;comboDraw();sfx('ding');
   if(COMBO.n>=2&&COMBO.n<5)labelScreen(COMBO.n+' PIPAS SEGUIDAS!',22,'#7dff8a');
