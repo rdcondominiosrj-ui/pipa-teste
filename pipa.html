@@ -1373,6 +1373,16 @@ function netSlotPos(i){const pl=PLACES[CFG.place],p=pl.pos;
     const order=[0,'r0','r1','r2',1,2,3,4,5,'r0'];const o=order[i%order.length];if(typeof o==='string'){return roofs[+o[1]]||{p:[...p],b:pl.bounds};}const l=L[o];return{p:[l[0],p[1],l[1]],b:pl.bounds};}
   if(!i)return{p:[...p],b:pl.bounds};const a=i*TAU/9,r=7+(i%2)*4;return{p:[p[0]+Math.cos(a)*r,p[1],p[2]+Math.sin(a)*r*.6],b:pl.bounds};}
 function netStatus(t){$('netSt').innerHTML=t;}
+/* ===== ENTREGA GARANTIDA para mensagens importantes: reenvia a cada 0,3 s até o outro confirmar; quem recebe ignora repetidas ===== */
+const NETR={n:0};
+function netRW(c){if(!c._out){c._out=new Map();c._seen=new Set();c._sq=[];}}
+function netSendRTo(c,o){if(!c||!c.open)return;netRW(c);const r=++NETR.n,m=JSON.stringify({t:'R',r,m:o});c._out.set(r,{m,t:performance.now(),n:0});try{c.send(m)}catch(e){}}
+function netSendR(o,except){if(NET.host){for(const c of NET.conns)if(c.open&&c!==except)netSendRTo(c,o);}else if(NET.hostConn)netSendRTo(NET.hostConn,o);}
+function netRIn(c,o){netRW(c);if(o.t==='A'){c._out.delete(o.r);return null;}if(o.t!=='R')return o;
+  try{c.send(JSON.stringify({t:'A',r:o.r}))}catch(e){}if(c._seen.has(o.r))return null;c._seen.add(o.r);c._sq.push(o.r);if(c._sq.length>600)c._seen.delete(c._sq.shift());return o.m;}
+setInterval(()=>{const cs=NET.host?NET.conns:(NET.hostConn?[NET.hostConn]:[]),now=performance.now();
+  for(const c of cs){if(!c._out||!c.open)continue;for(const [r,x] of c._out){if(now-x.t<300)continue;if(++x.n>25){c._out.delete(r);continue;}x.t=now;try{c.send(x.m)}catch(e){}}}},150);
+
 function netLoad(cb){if(window.Peer)return cb();const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';sc.onload=cb;sc.onerror=()=>netStatus('❌ Não deu pra carregar o online. Confira a internet.');document.head.appendChild(sc);}
 function netCount(){return 1+Object.keys(NET.st).length;}
 function netRefresh(){if(!NET.on)return;const ns=[myCharKey()].concat(Object.values(NET.st).map(s=>s.c||'?'));netStatus(`Sala <b style="font-size:18px;letter-spacing:2px">${NET.code}</b> • ${netCount()} jogador${netCount()>1?'es':''} ${NET.host?'• passa o código pros amigos':''}`);}
@@ -1382,35 +1392,39 @@ function netHost(){netLoad(()=>{const code=Array.from({length:4},()=>'ABCDEFGHJK
   peer.on('open',()=>{NET.on=true;NET.host=true;NET.me=0;NET.code=code;netRefresh();vzRosterHost();$('netBtns').style.display='none';});
   peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();netHost();}else netStatus('❌ Erro: '+e.type);});
   peer.on('connection',c=>{c.on('open',()=>{const used=new Set([0,...NET.conns.map(x=>x.slot)]);let sl=1;while(used.has(sl))sl++;if(sl>9){c.send(JSON.stringify({t:'full'}));setTimeout(()=>c.close(),300);return;}
-      c.slot=sl;NET.conns.push(c);c.send(JSON.stringify({t:'hi',id:sl,place:CFG.place,time:CFG.time}));netRefresh();labelScreen('🌐 Entrou mais um jogador!',20,'#7fd3ff');vzRosterHost();});
-    c.on('data',d=>{let o;try{o=JSON.parse(d)}catch(e){return;}if(o.t==='s'){o.id=c.slot;netOnState(o);netSend(o,c);}else if(o.t==='vq'||o.t==='vdone'||o.t==='vrel')voMsgHost(o,c);});
-    c.on('close',()=>{NET.conns=NET.conns.filter(x=>x!==c);netBye(c.slot);voBye(c.slot);netSend({t:'bye',id:c.slot});netRefresh();vzRosterHost();});});});}
+      c.slot=sl;NET.conns.push(c);netSendRTo(c,{t:'hi',id:sl,place:CFG.place,time:CFG.time});netRefresh();labelScreen('🌐 Entrou mais um jogador!',20,'#7fd3ff');vzRosterHost();});
+    c.on('data',d=>{let o;try{o=JSON.parse(d)}catch(e){return;}o=netRIn(c,o);if(!o)return;if(o.t==='s'){o.id=c.slot;netOnState(o);netSend(o,c);}else if(o.t==='vq'||o.t==='vdone'||o.t==='vrel')voMsgHost(o,c);});
+    c.on('close',()=>{NET.conns=NET.conns.filter(x=>x!==c);netBye(c.slot);voBye(c.slot);netSendR({t:'bye',id:c.slot});netRefresh();vzRosterHost();});});});}
 function netJoin(){const code=($('netCode').value||'').toUpperCase().trim();if(code.length!==4){netStatus('Digite o código de 4 letras.');return;}netLoad(()=>{netStatus('Conectando...');
-  const peer=new Peer();NET.peer=peer;vzBind(peer);peer.on('error',e=>netStatus(e.type==='peer-unavailable'?'❌ Sala não encontrada. Confere o código.':'❌ Erro: '+e.type));
+  const peer=new Peer();NET.peer=peer;vzBind(peer);peer.on('error',e=>{if(NET.retry){NET.retry=0;$('netBtns').style.display='flex';netStatus(e.type==='peer-unavailable'?'❌ A sala fechou (o dono saiu).':'❌ Não deu pra reconectar. Tenta entrar de novo.');return;}netStatus(e.type==='peer-unavailable'?'❌ Sala não encontrada. Confere o código.':'❌ Erro: '+e.type);});
   peer.on('open',()=>{const c=peer.connect(NET_PREFIX+code,{reliable:false});NET.hostConn=c;const to=setTimeout(()=>{if(!NET.on)netStatus('❌ Não conectou. Tenta de novo (Wi-Fi costuma funcionar melhor).');},12000);
-    c.on('data',d=>{let o;try{o=JSON.parse(d)}catch(e){return;}
-      if(o.t==='hi'){clearTimeout(to);NET.on=true;NET.host=false;NET.me=o.id;NET.code=code;CFG.place=o.place;CFG.time=o.time;try{buildOpts();}catch(e){}$('netBtns').style.display='none';netRefresh();netStatus($('netSt').innerHTML+'<br>Lugar: <b>'+o.place+'</b> (o dono da sala escolhe)');}
+    c.on('data',d=>{let o;try{o=JSON.parse(d)}catch(e){return;}o=netRIn(c,o);if(!o)return;
+      if(o.t==='hi'){clearTimeout(to);if(NET.on)return;NET.retry=0;NET.on=true;NET.host=false;NET.me=o.id;NET.code=code;CFG.place=o.place;CFG.time=o.time;try{buildOpts();}catch(e){}$('netBtns').style.display='none';netRefresh();netStatus($('netSt').innerHTML+'<br>Lugar: <b>'+o.place+'</b> (o dono da sala escolhe)');}
       else if(o.t==='full')netStatus('❌ Sala cheia (10 jogadores).');
       else if(o.t==='s')netOnState(o);else if(o.t==='bye')netBye(o.id);else if(o.t==='cut'){const lo_=netApplyCut(o);if(o.vid)voFromNet(o,lo_);}else if(o.t==='vr')vzRoster(o.l);else if(o.t==='vs'||o.t==='vown'||o.t==='vno'||o.t==='vx'||o.t==='vrel')voMsgCli(o);});
-    c.on('close',()=>{netStatus('❌ A sala fechou.');vzStop();for(const id in NET.st)netBye(+id);NET.on=false;$('netBtns').style.display='flex';});});});}
+    c.on('close',()=>{if(NET.hostConn!==c)return;vzStop();for(const id in NET.st)netBye(+id);const was=NET.on;NET.on=false;NET.hostConn=null;
+      /* caiu sem querer: tenta voltar sozinho (3 vezes); se o dono saiu, avisa */
+      if(was&&(NET.retry=(NET.retry||0)+1)<=3){netStatus('📶 A conexão caiu. Voltando para a sala… ('+NET.retry+'/3)');try{peer.destroy()}catch(e){}setTimeout(()=>{$('netCode').value=code;netJoin();},NET.retry*1500);return;}
+      NET.retry=0;netStatus('❌ A sala fechou.');$('netBtns').style.display='flex';});});});}
 function netBye(id){const s=NET.st[id];if(!s)return;delete NET.st[id];const n=s.pl;if(n){scene.remove(n.body.g);if(n.kite&&n.kite.state==='fly')disposeKite(n.kite);n.tag.remove();npcs=npcs.filter(x=>x!==n);}netRefresh();}
-function netOnState(o){if(o.id===NET.me)return;let s=NET.st[o.id];if(!s){s=NET.st[o.id]={};netRefresh();}Object.assign(s,o);s.at=performance.now();
+function netOnState(o){if(o.id===NET.me)return;let s=NET.st[o.id];if(!s){s=NET.st[o.id]={};netRefresh();}if(o.k&&o.k.d)s.kd={q:o.k.seq,d:o.k.d};Object.assign(s,o);s.at=performance.now();
   if(!s.pl){window.__nextChar=CH_SCALE[o.c]?o.c:null;const n={idx:o.id,remote:true,netId:o.id,pos:V3(...o.p),yaw:o.y||0,body:makePerson('#1e88e5',SKINS[o.id%SKINS.length]),line:'#ffffff',wait:0,jerk:0,name:(o.nm||'Jogador')+' '+(o.id+1),cutSeq:-1};
     n.body.g.position.copy(n.pos);n.tag=document.createElement('div');n.tag.className='tag';n.tag.style.color='#7fd3ff';n.tag.textContent=n.name;document.body.appendChild(n.tag);npcs.push(n);s.pl=n;}}
 function netTickRemote(n,dt){const s=NET.st[n.netId];if(!s)return;const a=Math.min(1,dt*10);n.pos.lerp(V3(...s.p),a);n.yaw+=wrapA((s.y||0)-n.yaw)*a;n.body.g.position.copy(n.pos);n.jerk=Math.max(0,n.jerk-dt*4);if(s.k&&s.k.pu)n.jerk=1;
-  const K=s.k;if(K&&K.st==='fly'&&K.seq>n.cutSeq){let kk=n.kite;if(!kk||kk.seq!==K.seq){if(kk&&kk.state==='fly')disposeKite(kk);kk=n.kite=makeKite(Object.assign({},K.d));kk.seq=K.seq;kk.net=true;kk.netId=n.netId;kk.owner=n;kk.maxR=520;kk.th=K.th;kk.ph=K.ph;kk.r=K.r;kk.psi=K.ps;kk.age=6;}
+  const K=s.k,KD=K&&(K.d||(s.kd&&s.kd.q===K.seq&&s.kd.d));if(K&&K.st==='fly'&&K.seq>n.cutSeq&&(n.kite&&n.kite.seq===K.seq||KD)){let kk=n.kite;if(!kk||kk.seq!==K.seq){if(kk&&kk.state==='fly')disposeKite(kk);kk=n.kite=makeKite(Object.assign({},KD));kk.seq=K.seq;kk.net=true;kk.netId=n.netId;kk.owner=n;kk.maxR=520;kk.th=K.th;kk.ph=K.ph;kk.r=K.r;kk.psi=K.ps;kk.age=6;}
     kk.th+=wrapA(K.th-kk.th)*a;kk.ph+=(K.ph-kk.ph)*a;kk.r+=(K.r-kk.r)*a;kk.psi+=wrapA(K.ps-kk.psi)*a;kk.slack=K.sl;kk.saw=K.sw;kk.age+=dt;kk.state='fly';
     const an=kk._an||(kk._an=V3(...K.a));an.lerp(V3(...K.a),a);placeKite(kk,an,dt);if(dt>0){if(kk._pv){const w=kk.pos.clone().sub(kk._pv).multiplyScalar(1/dt);kk._vw=kk._vw?kk._vw.lerp(w,Math.min(1,dt*6)):w;}kk._pv=kk.pos.clone();}}
   else if(n.kite&&n.kite.state==='fly'&&(!K||K.seq===n.kite.seq&&K.st!=='fly'||K&&K.seq!==n.kite.seq)){disposeKite(n.kite);n.kite=null;}}
-function netTick(dt){if(!NET.on)return;if(P.kite!==NET.lastK){NET.lastK=P.kite;if(P.kite){NET.kseq++;P.kite.seq=NET.kseq;}}
+function netTick(dt){if(!NET.on)return;if(P.kite!==NET.lastK){NET.lastK=P.kite;if(P.kite){NET.kseq++;P.kite.seq=NET.kseq;NET.dLeft=12;}}
   NET.sendT-=dt;if(NET.sendT>0)return;NET.sendT=1/12;const k=P.kite;
   const o={t:'s',id:NET.me,nm:(CHARS_N[myCharKey()]||'Eu'),c:myCharKey(),p:[+P.pos.x.toFixed(2),+P.pos.y.toFixed(2),+P.pos.z.toFixed(2)],y:+P.yaw.toFixed(3)};
-  if(k&&k.anchor)o.k={seq:k.seq,st:k.state,th:+k.th.toFixed(4),ph:+k.ph.toFixed(4),r:+k.r.toFixed(2),ps:+k.psi.toFixed(3),sl:+(k.slack||0).toFixed(3),sw:+(k.saw||0).toFixed(2),pu:P.pull?1:0,a:[+k.anchor.x.toFixed(2),+k.anchor.y.toFixed(2),+k.anchor.z.toFixed(2)],d:{type:k.type,col:k.col,design:k.design,hem:k.hem,tcol:k.tcol,line:k.line,size:k.size,tail:k.tail,cab:k.cab}};
+  if(k&&k.anchor)o.k={seq:k.seq,st:k.state,th:+k.th.toFixed(4),ph:+k.ph.toFixed(4),r:+k.r.toFixed(2),ps:+k.psi.toFixed(3),sl:+(k.slack||0).toFixed(3),sw:+(k.saw||0).toFixed(2),pu:P.pull?1:0,a:[+k.anchor.x.toFixed(2),+k.anchor.y.toFixed(2),+k.anchor.z.toFixed(2)]};
+  if(o.k&&(NET.dLeft>0||(NET.dN=(NET.dN||0)+1)%24===0)){if(NET.dLeft>0)NET.dLeft--;o.k.d={type:k.type,col:k.col,design:k.design,hem:k.hem,tcol:k.tcol,line:k.line,size:k.size,tail:k.tail,cab:k.cab};}
   netSend(o);}
 const CHARS_N={timmy:'Timinho',granny:'Vó Zezé',mousey:'Ratinho',vegas:'Elvis'};
 function netCut(lo,win,pt){const idOf=k=>k===P.kite?NET.me:k.netId;const o={t:'cut',v:idOf(lo),vs:lo.seq,b:idOf(win),pt:[pt.x,pt.y,pt.z]};netApplyCut(o);
   if(lo.state==='voada'&&o.v!==undefined&&lo.seq!==undefined){voInit(lo);o.vid=o.v+'_'+lo.seq+'_'+(++VO.n);voReg(lo,o.vid);Object.assign(o,voPack(lo));}   /* pipa cortada igual para todos */
-  netSend(o);}
+  netSendR(o);}
 function netApplyCut(o){const kOf=id=>id===NET.me?P.kite:(NET.st[id]&&NET.st[id].pl&&NET.st[id].pl.kite);const lo=kOf(o.v),win=kOf(o.b);if(!lo||lo.state!=='fly')return;if(lo!==P.kite&&lo.seq!==o.vs)return;cutKite(lo,win||lo,V3(...o.pt));return lo;}
 /* ================= PIPA CORTADA IGUAL PARA TODOS (online) =================
    O dono da sala decide o corte (como antes) e manda junto: posição, velocidade inicial, balanço e vento.
@@ -1433,39 +1447,39 @@ function voHide(v,on){v.netHide=on;if(on){v._st=v.state;v.state='oculta';v.stuck
   v.mesh.visible=!on;v.lineR.mesh.visible=!on;if(v.tailR)v.tailR.mesh.visible=!on;if(v.bows)v.bows.mesh.visible=!on;}
 function voKill(v){if(!v)return;voEv('kill '+v.vid);v._vx=1;VO.gone[v.vid]=1;const i=voadas.indexOf(v);if(i>=0)voadas.splice(i,1);disposeKite(v);}
 /* algum código do jogo removeu uma pipa cortada sincronizada (tempo esgotado, menino pegou, adversário pegou): avisa */
-function voGone(v){if(NET.host){v._vx=1;VO.gone[v.vid]=1;if(VO.st[v.vid]==='livre'&&!VO.q[v.vid]){VO.st[v.vid]='dono';netSend({t:'vx',vid:v.vid});}return;}voEv('gone '+v.vid+' '+v.state+' '+(new Error().stack.split('\n')[2]||'').trim().slice(0,60));v._vx=1;VO.gone[v.vid]=1;if(NET.host){v.claim=v.claim===undefined?-1:v.claim;netSend({t:'vx',vid:v.vid});}else netSend({t:'vq',vid:v.vid,k:'x'});}
+function voGone(v){if(NET.host){v._vx=1;VO.gone[v.vid]=1;if(VO.st[v.vid]==='livre'&&!VO.q[v.vid]){VO.st[v.vid]='dono';netSendR({t:'vx',vid:v.vid});}return;}voEv('gone '+v.vid+' '+v.state+' '+(new Error().stack.split('\n')[2]||'').trim().slice(0,60));v._vx=1;VO.gone[v.vid]=1;if(NET.host){v.claim=v.claim===undefined?-1:v.claim;netSendR({t:'vx',vid:v.vid});}else netSendR({t:'vq',vid:v.vid,k:'x'});}
 /* aparar (pegar no ar, pela rabiola, no chão): some da minha tela na hora; o ponto só vem quando o dono confirma */
 function voAparar(v){voEv('voApar '+v.vid+' ct'+v.cutT.toFixed(2));const at=+v.cutT.toFixed(3);voKill(v);VO.pend[v.vid]=1;
-  if(NET.host)voClaim(v.vid,0,'ap',at,null);else netSend({t:'vq',vid:v.vid,k:'ap',at});return false;}
+  if(NET.host)voClaim(v.vid,0,'ap',at,null);else netSendR({t:'vq',vid:v.vid,k:'ap',at});return false;}
 /* enganchou na minha linha: continua na minha linha enquanto o dono decide */
 function voHook(v){voEv('voHook '+v.vid+' ct'+v.cutT.toFixed(2));const at=+v.cutT.toFixed(3);v.claimPend=1;
-  if(NET.host)voClaim(v.vid,0,'hook',at,null);else netSend({t:'vq',vid:v.vid,k:'hook',at});}
-/* DONO: disputa pela mesma pipa. Junta os pedidos por 0,15 s e decide UMA vez:
+  if(NET.host)voClaim(v.vid,0,'hook',at,null);else netSendR({t:'vq',vid:v.vid,k:'hook',at});}
+/* DONO: disputa pela mesma pipa. Junta os pedidos por 0,5 s e decide UMA vez:
    vence quem pegou primeiro no tempo da queda (at); empate -> menor número de jogador. Os outros recebem "não". */
 function voClaim(vid,sl,k,at,c){
-  if(k==='x'){if(VO.st[vid]==='livre'&&!VO.q[vid]){VO.st[vid]='dono';netSend({t:'vown',vid,by:-1,k:'x'});const v=voFind(vid);if(v)voKill(v);else VO.gone[vid]=1;}return;}
+  if(k==='x'){if(VO.st[vid]==='livre'&&!VO.q[vid]){VO.st[vid]='dono';netSendR({t:'vown',vid,by:-1,k:'x'});const v=voFind(vid);if(v)voKill(v);else VO.gone[vid]=1;}return;}
   if(VO.st[vid]!=='livre'){voDeny(vid,sl,k,c);return;}
-  let q=VO.q[vid];if(!q){q=VO.q[vid]={l:[],c:{}};setTimeout(()=>voResolve(vid),150);}
+  let q=VO.q[vid];if(!q){q=VO.q[vid]={l:[],c:{}};setTimeout(()=>voResolve(vid),500);}   /* 0,5 s: dá tempo de um pedido perdido ser reenviado */
   if(!q.l.some(x=>x.sl===sl))q.l.push({sl,k,at:+at||0});if(c)q.c[sl]=c;}
 function voDeny(vid,sl,k,c){voEv('nao '+vid+' p/ '+sl);if(sl===0){delete VO.pend[vid];const v=voFind(vid);if(v&&k==='hook')voHide(v,true);return;}
-  if(c)try{c.send(JSON.stringify({t:'vno',vid,k}))}catch(e){}}
+  if(c)netSendRTo(c,{t:'vno',vid,k});}
 function voResolve(vid){const q=VO.q[vid];if(!q)return;delete VO.q[vid];if(VO.st[vid]!=='livre')return;
   q.l.sort((a,b)=>a.at-b.at||a.sl-b.sl);const w=q.l[0];VO.st[vid]='dono';voEv('venceu '+vid+' '+w.sl+' de '+q.l.length);
-  netSend({t:'vown',vid,by:w.sl,k:w.k});
+  netSendR({t:'vown',vid,by:w.sl,k:w.k});
   for(const x of q.l.slice(1))voDeny(vid,x.sl,x.k,q.c[x.sl]);
   const v=voFind(vid);
   if(w.sl===0){if(w.k==='ap'&&VO.pend[vid]){delete VO.pend[vid];voCredit();}if(v){v.claim=0;v.claimPend=0;}return;}
   if(w.k==='hook'){if(v){v.claim=w.sl;voHide(v,true);}}else{if(v)voKill(v);else VO.gone[vid]=1;}}
 /* trouxe até a mão (já era minha) */
-function voDone(v){voEv('voDone '+v.vid+' '+(new Error().stack.split('\n')[2]||'').trim().slice(0,50)+' ct'+v.cutT.toFixed(2)+' y'+v.pos.y.toFixed(1));v._vx=1;VO.gone[v.vid]=1;if(NET.host)netSend({t:'vx',vid:v.vid});else netSend({t:'vdone',vid:v.vid});}
+function voDone(v){voEv('voDone '+v.vid+' '+(new Error().stack.split('\n')[2]||'').trim().slice(0,50)+' ct'+v.cutT.toFixed(2)+' y'+v.pos.y.toFixed(1));v._vx=1;VO.gone[v.vid]=1;if(NET.host)netSendR({t:'vx',vid:v.vid});else netSendR({t:'vdone',vid:v.vid});}
 /* soltei (3 puxões) ou perdi a pipa com ela enganchada: volta a cair para todos */
-function voRel(v){if(NET.host)VO.st[v.vid]='livre';voEv('voRel( '+v.vid+' '+(new Error().stack.split('\n')[2]||'').trim().slice(0,50)+' ct'+v.cutT.toFixed(2)+' y'+v.pos.y.toFixed(1));const o=Object.assign({t:'vrel',vid:v.vid},voPack(v));if(NET.host){v.claim=undefined;netSend(o);}else netSend(o);}
+function voRel(v){if(NET.host)VO.st[v.vid]='livre';voEv('voRel( '+v.vid+' '+(new Error().stack.split('\n')[2]||'').trim().slice(0,50)+' ct'+v.cutT.toFixed(2)+' y'+v.pos.y.toFixed(1));const o=Object.assign({t:'vrel',vid:v.vid},voPack(v));if(NET.host){v.claim=undefined;netSendR(o);}else netSendR(o);}
 function voCredit(){G.ap++;G.stash++;updHud();sfx('win');vib(60);}
 /* mensagens */
 function voMsgHost(o,c){const sl=c.slot,v=voFind(o.vid);voEv('rx '+o.t+' '+(o.k||'')+' de '+sl+' '+o.vid);
   if(o.t==='vq'){voClaim(o.vid,sl,o.k,o.at,c);return;}
-  else if(o.t==='vdone'){if(v)voKill(v);else VO.gone[o.vid]=1;netSend({t:'vx',vid:o.vid});}
-  else if(o.t==='vrel'){if(!v||v.claim!==sl)return;v.claim=undefined;VO.st[o.vid]='livre';voHide(v,false);v.pos.set(...o.p);v.vel.set(...o.vl);v.cutT=o.ct;netSend(o,c);}}
+  else if(o.t==='vdone'){if(v)voKill(v);else VO.gone[o.vid]=1;netSendR({t:'vx',vid:o.vid});}
+  else if(o.t==='vrel'){if(!v||v.claim!==sl)return;v.claim=undefined;VO.st[o.vid]='livre';voHide(v,false);v.pos.set(...o.p);v.vel.set(...o.vl);v.cutT=o.ct;netSendR(o,c);}}
 function voMsgCli(o){const v=voFind(o.vid);
   if(o.t==='vs'){VO.w=o.w;const seen={};
     for(const e of o.l){const vid=e[0];seen[vid]=1;const x=voFind(vid);
@@ -1486,7 +1500,7 @@ setInterval(()=>{if(!NET.on||!NET.host)return;VO.tick++;const full=VO.tick%8===0
     if(full&&v.state==='voada')e.push(voPack(v,true));l.push(e);}
   if(l.length||full)netSend({t:'vs',w:[+VENTO.yaw.toFixed(4),+VENTO.s.toFixed(3)],l,f:full?1:0});},250);
 /* quem saiu da sala com uma pipa enganchada: ela some para todos (não fica escondida para sempre) */
-function voBye(sl){for(const vid in VO.map){const v=voFind(vid);if(v&&v.claim===sl&&v.netHide){voKill(v);VO.st[vid]='dono';netSend({t:'vx',vid});}}}
+function voBye(sl){for(const vid in VO.map){const v=voFind(vid);if(v&&v.claim===sl&&v.netHide){voKill(v);VO.st[vid]='dono';netSendR({t:'vx',vid});}}}
 /* inércia no instante do corte (mesma conta da etapa 1); pipa de outro jogador: usa a velocidade vista na tela */
 function voInit(v){v.v0=1;rnd(0,1);rnd(0,1);rnd(0,1);   /* mesmos 3 sorteios de antes: o resto do jogo segue a mesma sequência */
   let iv=V3(0,0,0);const r0=v.r||0;
